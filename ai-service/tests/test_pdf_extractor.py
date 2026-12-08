@@ -1,6 +1,6 @@
 """
 Unit and integration tests for PyMuPDF PDF page extractor and SHA-256 hashing.
-Day 1 verification suite for Company Intelligence AI.
+Verification suite for Company Intelligence AI.
 """
 
 import hashlib

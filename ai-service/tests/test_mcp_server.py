@@ -1,6 +1,6 @@
 """
 Unit and integration tests for Model Context Protocol (MCP) Server.
-Day 6 verification suite for Company Intelligence AI.
+Verification suite for Company Intelligence AI.
 """
 
 from fastapi import HTTPException

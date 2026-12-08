@@ -1,5 +1,5 @@
 """
-Interactive CLI Demonstration for Day 12: Evidence Evaluator & Citation Validator Node.
+Enterprise CLI verification for Evidence Evaluator & Citation Validator.
 Demonstrates provenance verification, structured citations, and mathematical grounding confidence
 across Static RAG, Live MCP Tools, Cross-Domain Hybrid, and Adversarial Traps.
 """
@@ -47,7 +47,7 @@ DEMO_QUERIES = [
 
 def run_demonstration():
     print("=" * 95)
-    print("    DAY 12: EVIDENCE EVALUATOR & CITATION VALIDATOR DEMONSTRATION")
+    print("    EASYMARK ENTERPRISE — EVIDENCE EVALUATOR & CITATION VALIDATOR")
     print("=" * 95)
     print("Initializing LangGraph State Machine with Evidence Evaluator Node...\n")
 

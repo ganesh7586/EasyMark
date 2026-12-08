@@ -1,7 +1,6 @@
 """
 Script: test_mcp_cli.py
-Purpose: Interactive CLI demonstration of Model Context Protocol (MCP) JSON-RPC 2.0 communication.
-Day 6 demonstration script.
+Purpose: CLI verification utility for Model Context Protocol (MCP) JSON-RPC 2.0 server.
 """
 
 import json
@@ -28,7 +27,7 @@ def pretty_print_exchange(title: str, request: dict, response: dict):
 
 def main():
     print("=" * 70)
-    print("[DAY 6] MODEL CONTEXT PROTOCOL (MCP) SERVER DEMONSTRATION")
+    print("EASYMARK ENTERPRISE — MCP JSON-RPC SERVER VERIFICATION")
     print("=" * 70)
 
     server = get_mcp_server()
@@ -77,7 +76,7 @@ def main():
         "method": "tools/call",
         "params": {
             "name": "echo_message",
-            "arguments": {"message": "MCP server initialized successfully on Day 6!", "uppercase": True},
+            "arguments": {"message": "MCP server initialized successfully!", "uppercase": True},
         },
     }
     resp_call_echo = server.handle_message_sync(req_call_echo)

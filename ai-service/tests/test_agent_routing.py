@@ -1,6 +1,6 @@
 """
 Unit and Integration Tests for LangGraph Question Evaluator,
-Query Router, and Agent Orchestrator (Day 11).
+Query Router, and Agent Orchestrator.
 """
 
 from fastapi import HTTPException

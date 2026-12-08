@@ -1,6 +1,6 @@
 """
-Interactive CLI Verification Script for Day 11.
-Demonstrates LangGraph Question Evaluator, Query Router Node, and State Graph Orchestration.
+Enterprise CLI verification script for Question Evaluator, Query Router,
+and State Graph Orchestration.
 """
 
 import sys
@@ -17,7 +17,7 @@ from app.agent.orchestrator import AgentOrchestrator
 
 def main():
     print("=" * 80)
-    print("  COMPANY INTELLIGENCE AI - LANGGRAPH QUESTION EVALUATOR & ROUTER (DAY 11)")
+    print("  EASYMARK ENTERPRISE — QUESTION EVALUATOR & QUERY ROUTER")
     print("=" * 80)
 
     evaluator = QuestionEvaluator()
@@ -81,7 +81,7 @@ def main():
     print("Driving LangGraph through START -> evaluate_query -> [hybrid] -> format_response -> END...\n")
 
     start_exec = time.time()
-    final_state = orchestrator.process_query(demo_query, thread_id="demo-session-day11")
+    final_state = orchestrator.process_query(demo_query, thread_id="demo-session-router")
     duration = (time.time() - start_exec) * 1000
 
     print("Execution Completed Successfully!")
@@ -100,7 +100,7 @@ def main():
     print("=" * 80)
     print(final_state.final_answer[:500] + ("..." if len(final_state.final_answer) > 500 else ""))
     print("=" * 80)
-    print("\n[+] Day 11 LangGraph Question Evaluator & Query Router fully operational!\n")
+    print("\n[+] Question Evaluator and Query Router operational.\n")
 
 
 if __name__ == "__main__":

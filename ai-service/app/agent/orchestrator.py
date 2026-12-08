@@ -76,7 +76,7 @@ class AgentOrchestrator:
         # 4. Invoke LangGraph multi-agent workflow
         final_state = self.graph.invoke(initial_state)
 
-        # 5. Persist State Checkpoint into MongoDB (Day 13) & Record Runtime Telemetry
+        # 5. Persist State Checkpoint into MongoDB & Record Runtime Telemetry
         if thread_id:
             self.memory.record_turn(thread_id, uid, final_state)
 

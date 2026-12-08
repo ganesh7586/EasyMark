@@ -1,5 +1,5 @@
 """
-Unit and Integration Tests for Day 12: Evidence Evaluator & Citation Validator Node.
+Unit and Integration Tests for Evidence Evaluator & Citation Validator Node.
 Tests citation provenance verification, mathematical grounding scores,
 and full LangGraph state machine execution through the evidence evaluator node.
 """

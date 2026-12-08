@@ -1,5 +1,5 @@
 """
-Unit and Integration Tests for Day 13: Conversation Memory & State Checkpointing.
+Unit and Integration Tests for Conversation Memory & State Checkpointing.
 Tests MongoDB checkpoint persistence, multi-turn dialogue management,
 pronoun coreference resolution, and stateful agent orchestrator workflows.
 """

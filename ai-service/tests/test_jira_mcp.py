@@ -1,6 +1,6 @@
 """
 Unit and integration tests for Jira Model Context Protocol (MCP) Tools.
-Day 7 verification suite for Company Intelligence AI.
+Verification suite for Company Intelligence AI.
 """
 
 import json

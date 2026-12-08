@@ -1,7 +1,6 @@
 """
 Script: test_notion_tools.py
-Purpose: Interactive CLI demonstration of Notion MCP Tools (Live App #2).
-Day 8 demonstration script.
+Purpose: CLI verification utility for Notion MCP Tools.
 """
 
 import json
@@ -34,7 +33,7 @@ def print_section(title: str):
 
 def main():
     print("=" * 70)
-    print("[DAY 8] LIVE APP #2 — NOTION MODEL CONTEXT PROTOCOL (MCP) TOOLS DEMO")
+    print("EASYMARK ENTERPRISE — NOTION MCP TOOL VERIFICATION")
     print("=" * 70)
 
     client = get_notion_client()
@@ -89,7 +88,7 @@ def main():
     print(json.dumps(resp, indent=2))
 
     print("\n" + "=" * 70)
-    print("[SUCCESS] Day 8 Notion MCP Tools verified successfully!")
+    print("Notion MCP tool verification completed successfully.")
     print("=" * 70)
 
 

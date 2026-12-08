@@ -1,7 +1,6 @@
 """
 Script: test_chunking_embeddings.py
-Purpose: Test and demonstrate PDF text chunking and local embeddings on company documents.
-Day 3 verification script.
+Purpose: Verify PDF text chunking and local embedding generation on company documents.
 """
 
 from pathlib import Path
@@ -25,18 +24,18 @@ DOCS_DIR = Path(__file__).resolve().parents[2] / "company-docs"
 
 def main():
     print("=" * 70)
-    print("[DAY 3] CHUNKING & LOCAL EMBEDDINGS PIPELINE DEMONSTRATION")
+    print("EASYMARK ENTERPRISE — DOCUMENT CHUNKING & EMBEDDINGS PIPELINE")
     print("=" * 70)
 
     # 1. Extract PDFs
-    print(f"\n[Step 1] Extracting documents from {DOCS_DIR.name}...")
+    print(f"\nDocument Extraction ({DOCS_DIR.name}):")
     documents = extract_all_documents(DOCS_DIR)
     print(f"Extracted {len(documents)} document(s):")
     for doc in documents:
         print(f"  * {doc.doc_name} ({doc.total_pages} pages, SHA-256: {doc.sha256[:16]}...)")
 
     # 2. Chunk documents
-    print("\n[Step 2] Chunking documents with RecursiveCharacterTextSplitter...")
+    print("\nText Chunking (RecursiveCharacterTextSplitter):")
     chunker = DocumentChunker(chunk_size=600, chunk_overlap=100)
     all_chunks = chunker.chunk_all_documents(documents)
     print(f"Generated {len(all_chunks)} total chunks across all documents.")
@@ -57,7 +56,7 @@ def main():
     print(f"  Snippet    : {c0.text[:140]}...")
 
     # 3. Generate Local Embeddings
-    print("\n[Step 3] Loading local HuggingFace embedding model (all-MiniLM-L6-v2)...")
+    print("\nEmbedding Generation (all-MiniLM-L6-v2):")
     start_time = time.time()
     embedder = LocalEmbeddingService.get_instance()
     embedded_chunks = embedder.embed_chunks(all_chunks)
@@ -65,7 +64,7 @@ def main():
     print(f"Successfully generated 384-dimensional embeddings for all {len(embedded_chunks)} chunks in {duration:.2f}s!")
 
     # 4. Semantic Search Demonstration
-    print("\n[Step 4] Running Semantic Similarity Queries:")
+    print("\nSemantic Similarity Queries:")
     test_queries = [
         "What are the core collaboration hours and remote work rules?",
         "What is the required response time for a critical SEV-1 production incident?",
@@ -91,7 +90,7 @@ def main():
             print(f"      \"{preview}...\"")
 
     print("\n" + "=" * 70)
-    print("[SUCCESS] Day 3 Pipeline successfully verified!")
+    print("Chunking and embedding verification completed successfully.")
     print("=" * 70)
 
 

@@ -3,6 +3,7 @@ LangGraph State Machine Engine for Company Intelligence AI.
 Defines graph nodes, conditional routing edges, and compiled workflow execution.
 """
 
+import re
 import time
 from typing import Any, Callable, Dict, Optional, Tuple
 
@@ -142,15 +143,79 @@ def get_mcp_aggregator() -> UnifiedMCPAggregator:
     return _mcp_aggregator_instance
 
 
+_POLICY_CLAUSE_KEYWORDS = (
+    "sla",
+    "sev-1",
+    "sev-2",
+    "sev-3",
+    "policy",
+    "rule",
+    "hr",
+    "leave",
+    "expense",
+    "per diem",
+    "remote",
+    "charter",
+    "milestone",
+    "sponsor",
+    "deliverable",
+    "post-incident",
+    "working hours",
+    "collaboration",
+)
+
+_MCP_CLAUSE_KEYWORDS = (
+    "jira",
+    "ticket",
+    "blocker",
+    "issue",
+    "sprint",
+    "notion",
+    "page",
+    "spec",
+    "gmail",
+    "email",
+    "inbox",
+    "thread",
+    "assignee",
+)
+
+
+_JIRA_KEY_RE = re.compile(r"\b(?!SEV-|P-)[A-Z]{2,10}-\d+\b")
+
+
+def _extract_policy_subquery(query: str) -> str:
+    """Isolate policy/SLA clauses in hybrid queries so Static RAG focuses on PDF facts."""
+    clauses = re.split(r"\s+(?:and|also|plus)\s+|;\s*", query.strip(), flags=re.IGNORECASE)
+    if len(clauses) > 1:
+        policy_clauses = [
+            c for c in clauses
+            if any(k in c.lower() for k in _POLICY_CLAUSE_KEYWORDS)
+            or not (
+                _JIRA_KEY_RE.search(c)
+                or any(k in c.lower() for k in _MCP_CLAUSE_KEYWORDS)
+            )
+        ]
+        if policy_clauses:
+            candidate = " and ".join(c.strip(" ?.,") for c in policy_clauses if c.strip(" ?.,"))
+            cleaned = _JIRA_KEY_RE.sub("", candidate).strip()
+            if cleaned:
+                return f"{cleaned}?"
+
+    scrubbed = _JIRA_KEY_RE.sub("", query).strip()
+    return scrubbed or query
+
+
 def static_rag_node(state: AgentState) -> AgentState:
     """
     Node: Queries Static PDF RAG Service for authoritative company policies.
     """
     start_time = time.time()
     rag = get_rag_service()
+    query_text = _extract_policy_subquery(state.query) if state.route == "hybrid" else state.query
     result = rag.query(
-        query_text=state.query,
-        top_k=4,
+        query_text=query_text,
+        top_k=6 if state.route == "hybrid" else 4,
         doc_filter=state.doc_filter,
     )
 

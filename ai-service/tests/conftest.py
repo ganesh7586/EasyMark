@@ -20,6 +20,7 @@ def _isolate_external_credentials_for_unit_tests():
         "GMAIL_CLIENT_ID",
         "GMAIL_CLIENT_SECRET",
         "GMAIL_REFRESH_TOKEN",
+        "GROQ_API_KEY",
     ):
         mp.setattr(settings, field, None, raising=False)
     yield

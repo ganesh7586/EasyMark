@@ -1,8 +1,7 @@
 """
 Script: ingest_static_docs.py
-Purpose: Ingest and index static company policy PDFs into MongoDB Atlas Vector Search.
-Implements SHA-256 fingerprinting for idempotent runs.
-Day 4 milestone script.
+Purpose: Ingest and index company policy PDFs into MongoDB Atlas Vector Search
+using SHA-256 content fingerprinting for idempotent execution.
 """
 
 from pathlib import Path
@@ -28,27 +27,27 @@ def main():
     force_reindex = "--force" in sys.argv
 
     print("=" * 70)
-    print("[DAY 4] STATIC COMPANY RULES IDEMPOTENT INGESTION PIPELINE")
+    print("EASYMARK ENTERPRISE — VECTOR DOCUMENT INGESTION PIPELINE")
     print("=" * 70)
 
     db = get_db()
-    print(f"\n[Step 1] Connecting to MongoDB Atlas ({db.db_name})...")
+    print(f"\nDatabase Connection: MongoDB ({db.db_name})")
     if db.ping():
-        print("  * MongoDB connection successful! [OK]")
+        print("  * Status: Connected [OK]")
     else:
-        print("  ! Warning: MongoDB ping failed, operating in fallback mode.")
+        print("  ! Status: Offline fallback mode active.")
 
     indexer = StaticDocIndexer(db_manager=db)
 
-    print(f"\n[Step 2] Scanning company documents in: {DOCS_DIR}")
+    print(f"\nDocument Scan: {DOCS_DIR}")
     if force_reindex:
-        print("  * Flag '--force' detected: Will re-index all files regardless of hash.")
+        print("  * Mode: Force re-index enabled.")
 
     start_time = time.time()
     results = indexer.ingest_all_documents(DOCS_DIR, force=force_reindex)
     duration = time.time() - start_time
 
-    print(f"\n[Step 3] Ingestion Summary (completed in {duration:.2f}s):")
+    print(f"\nIngestion Summary ({duration:.2f}s):")
     for res in results:
         status = res["status"]
         name = res["doc_name"]
@@ -59,12 +58,12 @@ def main():
 
     # Current database status
     status = indexer.get_index_status()
-    print("\n[Step 4] Current MongoDB Vector Index Status:")
+    print("\nVector Index Status:")
     print(f"  * Total documents indexed: {status['total_documents']}")
     print(f"  * Total vector chunks stored: {status['total_chunks']}")
 
     # Verification query
-    print("\n[Step 5] Executing Vector Search Verification Query:")
+    print("\nRetrieval Verification Query:")
     test_query = "What is the response SLA for a SEV-1 production outage?"
     print(f"  * Query: \"{test_query}\"")
 
@@ -82,7 +81,7 @@ def main():
         print(f"        \"{preview}...\"")
 
     print("\n" + "=" * 70)
-    print("[SUCCESS] Day 4 Idempotent Ingestion successfully completed!")
+    print("Document ingestion and verification completed successfully.")
     print("=" * 70)
 
 

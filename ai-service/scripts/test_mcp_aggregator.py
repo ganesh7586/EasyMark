@@ -1,7 +1,6 @@
 """
 Script: test_mcp_aggregator.py
-Purpose: Interactive CLI demonstration of Unified MCP Client & Tool Aggregator (Day 10).
-Sprint 2 Finale demonstration.
+Purpose: CLI verification utility for Unified MCP Client & Tool Aggregator.
 """
 
 import json
@@ -27,7 +26,7 @@ def print_section(title: str):
 
 def main():
     print("=" * 75)
-    print("[DAY 10] UNIFIED MCP CLIENT & TOOL AGGREGATOR DEMO (SPRINT 2 FINALE)")
+    print("EASYMARK ENTERPRISE — UNIFIED MCP CLIENT & TOOL AGGREGATOR")
     print("=" * 75)
 
     aggregator = get_mcp_aggregator()
@@ -96,7 +95,7 @@ def main():
     print(f"  Correlated Jira Ticket: {escalation['jira_correlation']}")
 
     print("\n" + "=" * 75)
-    print(">>> SPRINT 2 (DAYS 6-10) DEMONSTRATION COMPLETE: ALL 15 TOOLS UNIFIED <<<")
+    print("Unified MCP tool verification completed: 15 tools operational.")
     print("=" * 75)
 
 

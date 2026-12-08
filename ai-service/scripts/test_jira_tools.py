@@ -1,7 +1,6 @@
 """
 Script: test_jira_tools.py
-Purpose: Interactive CLI demonstration of Jira MCP Tools (Live App #1).
-Day 7 demonstration script.
+Purpose: CLI verification utility for Jira MCP Tools.
 """
 
 import json
@@ -34,7 +33,7 @@ def print_section(title: str):
 
 def main():
     print("=" * 70)
-    print("[DAY 7] LIVE APP #1 — JIRA MODEL CONTEXT PROTOCOL (MCP) TOOLS DEMO")
+    print("EASYMARK ENTERPRISE — JIRA MCP TOOL VERIFICATION")
     print("=" * 70)
 
     client = get_jira_client()
@@ -94,7 +93,7 @@ def main():
     print(json.dumps(resp, indent=2))
 
     print("\n" + "=" * 70)
-    print("[SUCCESS] Day 7 Jira MCP Tools verified successfully!")
+    print("Jira MCP tool verification completed successfully.")
     print("=" * 70)
 
 

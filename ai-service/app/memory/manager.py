@@ -1,6 +1,6 @@
 """
 Conversation Memory & State Checkpointing Manager.
-Day 13: Stateful multi-turn dialogue management, MongoDB checkpoint persistence,
+Stateful multi-turn dialogue management, MongoDB checkpoint persistence,
 and contextual coreference query resolution.
 """
 

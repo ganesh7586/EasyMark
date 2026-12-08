@@ -1,6 +1,6 @@
 """
-Unit and integration tests for Unified MCP Client & Tool Aggregator (Day 10).
-Sprint 2 verification suite for Company Intelligence AI.
+Unit and integration tests for Unified MCP Client & Tool Aggregator.
+MCP integration verification suite for Company Intelligence AI.
 """
 
 import json

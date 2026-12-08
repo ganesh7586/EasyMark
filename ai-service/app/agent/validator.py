@@ -1,6 +1,6 @@
 """
 Evidence Evaluator & Citation Validator Node for LangGraph.
-Day 12: Rigorous multi-source evidence verification, citation provenance checking,
+Rigorous multi-source evidence verification, citation provenance checking,
 and mathematical grounding confidence scoring across Static RAG and Live MCP tools.
 """
 

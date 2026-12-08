@@ -1,7 +1,6 @@
 """
 Script: query_policy.py
-Purpose: Interactive CLI to query static company policy documents with Groq LLM RAG.
-Day 5 demonstration script.
+Purpose: CLI utility to query indexed company policy documents with Groq LLM RAG.
 """
 
 from pathlib import Path
@@ -24,7 +23,7 @@ def main():
     query = sys.argv[1] if len(sys.argv) > 1 else default_query
 
     print("=" * 70)
-    print("[DAY 5] STATIC COMPANY RULES RAG QUERY DEMONSTRATION")
+    print("EASYMARK ENTERPRISE — POLICY RAG QUERY CLI")
     print("=" * 70)
     print(f"\n[Question] \"{query}\"\n")
 

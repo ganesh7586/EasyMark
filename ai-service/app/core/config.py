@@ -35,7 +35,7 @@ class Settings(BaseSettings):
         "http://127.0.0.1:5173",
     ]
 
-    # MongoDB Atlas Database Configuration (Day 4)
+    # MongoDB Atlas Database Configuration
     MONGODB_URI: Optional[str] = Field(
         default=None,
         description="MongoDB Atlas connection string (mongodb+srv://...)",
@@ -49,7 +49,7 @@ class Settings(BaseSettings):
         description="Atlas Vector Search index name on document_chunks collection",
     )
 
-    # Groq LLM Configuration (Day 5)
+    # Groq LLM Configuration
     GROQ_API_KEY: Optional[str] = Field(
         default=None,
         description="Groq Cloud API Key",
@@ -59,7 +59,7 @@ class Settings(BaseSettings):
         description="Groq LLM model identifier",
     )
 
-    # Jira MCP Integration (Day 7)
+    # Jira MCP Integration
     JIRA_BASE_URL: Optional[str] = Field(
         default=None,
         description="Atlassian Jira Cloud URL (e.g. https://your-domain.atlassian.net)",
@@ -77,7 +77,7 @@ class Settings(BaseSettings):
         description="Default target Jira project key",
     )
 
-    # Notion MCP Integration (Day 8)
+    # Notion MCP Integration
     NOTION_API_KEY: Optional[str] = Field(
         default=None,
         description="Notion internal integration token (secret_...)",
@@ -87,7 +87,7 @@ class Settings(BaseSettings):
         description="Notion target database ID for specs and meeting notes",
     )
 
-    # Gmail MCP Integration (Day 9)
+    # Gmail MCP Integration
     GMAIL_CLIENT_ID: Optional[str] = Field(
         default=None,
         description="Google Workspace OAuth Client ID",

@@ -1,6 +1,6 @@
 """
 Unit and integration tests for Notion Model Context Protocol (MCP) Tools.
-Day 8 verification suite for Company Intelligence AI.
+Verification suite for Company Intelligence AI.
 """
 
 import json

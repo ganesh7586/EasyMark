@@ -1,6 +1,6 @@
 """
 Unit and integration tests for Document Chunker and Local Embedding Service.
-Day 3 verification suite for Company Intelligence AI.
+Verification suite for Company Intelligence AI.
 """
 
 from pathlib import Path

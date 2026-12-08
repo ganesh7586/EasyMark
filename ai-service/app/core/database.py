@@ -88,7 +88,7 @@ class DatabaseManager:
             self.chunks_col.create_index([("doc_sha256", ASCENDING)])
             self.chunks_col.create_index([("page_number", ASCENDING)])
 
-            # Conversation Checkpoints indexes (Day 13)
+            # Conversation Checkpoints indexes
             self.checkpoints_col.create_index([("thread_id", ASCENDING)])
             self.checkpoints_col.create_index([("thread_id", ASCENDING), ("turn_index", ASCENDING)])
             self.checkpoints_col.create_index([("created_at", DESCENDING)])
@@ -312,7 +312,7 @@ class DatabaseManager:
         return scored_results[:limit]
 
     # =========================================================================
-    # Conversation Checkpoint & Memory Operations (Day 13)
+    # Conversation Checkpoint & Memory Operations
     # =========================================================================
 
     def save_checkpoint(self, thread_id: str, checkpoint_data: Dict[str, Any]) -> str:

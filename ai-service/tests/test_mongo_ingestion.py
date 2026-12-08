@@ -1,6 +1,6 @@
 """
 Unit and integration tests for MongoDB Atlas database manager and idempotent ingestion pipeline.
-Day 4 verification suite for Company Intelligence AI.
+Verification suite for Company Intelligence AI.
 """
 
 from pathlib import Path

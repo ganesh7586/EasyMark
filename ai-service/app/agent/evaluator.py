@@ -104,7 +104,7 @@ class QuestionEvaluator:
         q_lower = query.lower()
         if any(k in q_lower for k in ["hr", "leave", "work rules", "remote work", "expense", "per diem", "policy rules", "collaboration hours"]):
             entities["likely_doc"] = "Company_HR_and_Work_Rules.pdf"
-        elif any(k in q_lower for k in ["initial response sla", "response target", "sev-1 outage", "sev-2 major", "blocker policy", "post-incident review"]):
+        elif any(k in q_lower for k in ["sev-1", "sev-2", "sla", "initial response", "response target", "blocker policy", "post-incident", "triage"]):
             entities["likely_doc"] = "Engineering_SLA_and_Blocker_Policy.pdf"
         elif any(k in q_lower for k in ["charter", "milestone", "m1", "m2", "m3", "m4", "m5", "project sponsor", "deliverable"]):
             entities["likely_doc"] = "Project_Alpha_Charter_and_Milestones.pdf"

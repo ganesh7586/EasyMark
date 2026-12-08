@@ -1,7 +1,6 @@
 """
 Script: test_gmail_tools.py
-Purpose: Interactive CLI demonstration of Gmail MCP Tools (Live App #3).
-Day 9 demonstration script.
+Purpose: CLI verification utility for Gmail MCP Tools.
 """
 
 import json
@@ -34,7 +33,7 @@ def print_section(title: str):
 
 def main():
     print("=" * 70)
-    print("[DAY 9] LIVE APP #3 — GMAIL MODEL CONTEXT PROTOCOL (MCP) TOOLS DEMO")
+    print("EASYMARK ENTERPRISE — GMAIL MCP TOOL VERIFICATION")
     print("=" * 70)
 
     client = get_gmail_client()
@@ -92,7 +91,7 @@ def main():
     print(json.dumps(resp, indent=2))
 
     print("\n" + "=" * 70)
-    print("[SUCCESS] Day 9 Gmail MCP Tools verified successfully!")
+    print("Gmail MCP tool verification completed successfully.")
     print("=" * 70)
 
 

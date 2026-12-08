@@ -1,6 +1,6 @@
 """
 Unit and integration tests for Static PDF RAG Service and FastAPI /api/v1/rag/query endpoint.
-Day 5 verification suite for Company Intelligence AI.
+Verification suite for Company Intelligence AI.
 """
 
 import asyncio

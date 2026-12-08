@@ -1,5 +1,5 @@
 """
-Interactive CLI Demonstration for Day 13: Conversation Memory & State Checkpointing.
+Enterprise CLI verification for Conversation Memory & State Checkpointing.
 Demonstrates stateful multi-turn dialogue, pronoun coreference resolution across turns,
 and MongoDB checkpoint inspection.
 """
@@ -40,7 +40,7 @@ DIALOGUE_TURNS = [
 
 def run_demonstration():
     print("=" * 95)
-    print("    DAY 13: CONVERSATION MEMORY & STATE CHECKPOINTING DEMONSTRATION")
+    print("    EASYMARK ENTERPRISE — CONVERSATION MEMORY & STATE CHECKPOINTING")
     print("=" * 95)
     print(f"Session Thread ID: {SESSION_THREAD_ID}\n")
 

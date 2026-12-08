@@ -1,6 +1,6 @@
 """
 Unit tests for FastAPI Health Endpoints and Internal Security Bridge.
-Day 2 verification suite.
+Enterprise health & security verification suite.
 """
 
 from fastapi import HTTPException
