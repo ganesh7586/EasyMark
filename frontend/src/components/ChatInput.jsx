@@ -1,11 +1,19 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ArrowUp, Loader2, Mic } from 'lucide-react';
 
-export default function ChatInput({ onSendMessage, isLoading }) {
+export default function ChatInput({ onSendMessage, isLoading, draftQuery, onClearDraft }) {
   const [input, setInput] = useState('');
   const [isListening, setIsListening] = useState(false);
   const textareaRef = useRef(null);
   const recognitionRef = useRef(null);
+
+  useEffect(() => {
+    if (draftQuery) {
+      setInput(draftQuery);
+      onClearDraft?.();
+      setTimeout(() => textareaRef.current?.focus(), 20);
+    }
+  }, [draftQuery, onClearDraft]);
 
   useEffect(() => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -30,7 +38,7 @@ export default function ChatInput({ onSendMessage, isLoading }) {
 
   const toggleListening = () => {
     if (!recognitionRef.current) {
-      alert('Voice dictation is not supported in this browser. Please try Chrome or Edge.');
+      alert('Voice dictation is not supported in this browser. Please use Chrome or Edge.');
       return;
     }
     if (isListening) {
@@ -49,7 +57,7 @@ export default function ChatInput({ onSendMessage, isLoading }) {
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 180)}px`;
+      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 160)}px`;
     }
   }, [input]);
 
@@ -71,14 +79,14 @@ export default function ChatInput({ onSendMessage, isLoading }) {
   };
 
   return (
-    <div className="bg-[#FAF9F7] px-4 sm:px-6 pb-5 pt-2 flex-shrink-0">
+    <div className="border-t border-zinc-200 bg-white px-4 sm:px-6 py-3 flex-shrink-0">
       <div className="max-w-3xl mx-auto">
         <form
           onSubmit={handleSubmit}
-          className={`relative bg-[#FFFFFF] border rounded-2xl shadow-[0_2px_10px_rgba(26,25,23,0.05)] transition-colors ${
+          className={`relative bg-[#FAFAFA] border rounded-xl transition-colors ${
             isListening
-              ? 'border-rose-400 ring-2 ring-rose-100'
-              : 'border-[#E2DFD7] focus-within:border-[#ABA69B]'
+              ? 'border-rose-500 ring-2 ring-rose-500/15'
+              : 'border-zinc-200 focus-within:border-[#2563EB] focus-within:bg-white'
           }`}
         >
           <textarea
@@ -89,23 +97,24 @@ export default function ChatInput({ onSendMessage, isLoading }) {
             placeholder={
               isListening
                 ? 'Listening… speak your question'
-                : 'Ask a question about company policies, Jira tickets, Notion pages, or Gmail…'
+                : 'Ask across policy documents, Jira issues, Notion pages, or Gmail…'
             }
             rows={1}
             disabled={isLoading}
-            className="w-full pl-4 pr-24 py-3.5 bg-transparent text-[14px] text-[#1A1917] placeholder-[#9B968B] focus:outline-none resize-none leading-relaxed"
+            className="w-full pl-3.5 pr-20 py-2.5 bg-transparent text-[13.5px] text-zinc-950 placeholder-zinc-400 focus:outline-none resize-none leading-relaxed"
           />
 
-          <div className="absolute right-2.5 bottom-2 flex items-center space-x-1.5">
+          <div className="absolute right-2 bottom-1.5 flex items-center space-x-1">
             <button
               type="button"
               onClick={toggleListening}
-              className={`p-2 rounded-xl transition-colors ${
+              className={`p-1.5 rounded-lg transition-colors ${
                 isListening
                   ? 'bg-rose-600 text-white'
-                  : 'text-[#7A756B] hover:text-[#1A1917] hover:bg-[#F3F1EC]'
+                  : 'text-zinc-400 hover:text-zinc-800 hover:bg-zinc-200/70'
               }`}
-              title={isListening ? 'Stop voice input' : 'Dictate question'}
+              title={isListening ? 'Stop voice input' : 'Voice dictation'}
+              aria-label="Voice dictation"
             >
               <Mic className="w-4 h-4" />
             </button>
@@ -113,8 +122,9 @@ export default function ChatInput({ onSendMessage, isLoading }) {
             <button
               type="submit"
               disabled={!input.trim() || isLoading}
-              className="p-2 rounded-xl bg-[#1A1917] hover:bg-[#2F2D29] disabled:bg-[#EBE8E0] text-[#FAF9F7] disabled:text-[#A39E93] transition-colors"
-              title="Send message (Enter)"
+              className="p-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-zinc-200 text-white disabled:text-zinc-400 transition-colors"
+              title="Send message"
+              aria-label="Send message"
             >
               {isLoading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -125,9 +135,9 @@ export default function ChatInput({ onSendMessage, isLoading }) {
           </div>
         </form>
 
-        <div className="mt-2 px-1 flex items-center justify-between text-[11px] text-[#8A857B]">
-          <span>Press Enter to send · Shift + Enter for a new line</span>
-          <span>EasyMark answers strictly from your verified sources</span>
+        <div className="mt-1.5 flex items-center justify-between text-[11px] text-zinc-400">
+          <span>Enter to send · Shift + Enter for new line</span>
+          <span>Follow-ups keep thread context</span>
         </div>
       </div>
     </div>

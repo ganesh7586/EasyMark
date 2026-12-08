@@ -1,55 +1,63 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Header from './components/Header';
 import Sidebar from './components/Sidebar';
 import ChatMessage from './components/ChatMessage';
 import ChatInput from './components/ChatInput';
 import ExecutionTraceModal from './components/ExecutionTraceModal';
-import SettingsModal from './components/SettingsModal';
-import UploadModal from './components/UploadModal';
-import AnalyticsModal from './components/AnalyticsModal';
-import { queryAgent, streamAgentQuery, getThreadHistory, deleteThread, getGatewayHealth } from './services/api';
+import DocumentsView from './components/DocumentsView';
+import IntegrationsView from './components/IntegrationsView';
+import AnalyticsView from './components/AnalyticsView';
+import CommandPalette from './components/CommandPalette';
+import ToastContainer from './components/ToastContainer';
+import {
+  queryAgent,
+  streamAgentQuery,
+  getThreadHistory,
+  deleteThread,
+  getGatewayHealth,
+} from './services/api';
 import {
   BookOpen,
   Briefcase,
-  FileText,
+  FileCode,
   Mail,
   Loader2,
   AlertCircle,
-  ArrowUpRight,
+  CornerDownLeft,
 } from 'lucide-react';
 
-const STARTER_PROMPTS = [
+const SUGGESTED_PROMPTS = [
   {
-    title: 'HR & Remote Work Policy',
-    subtitle: 'Check working hours, equipment allowance, or leave guidelines',
-    query: 'What are the company policies regarding remote work equipment and core working hours?',
+    source: 'Policies',
+    text: 'What are the company policies regarding remote work equipment and core working hours?',
     icon: BookOpen,
-    accent: 'text-[#4A4740]',
+    iconColor: 'text-zinc-500',
   },
   {
-    title: 'Jira Tasks & Blockers',
-    subtitle: 'Inspect open issues, blockers, or project sprint status',
-    query: 'What sprint issues or tasks are currently open in Jira?',
+    source: 'Jira',
+    text: 'What sprint issues or tasks are currently open in Jira?',
     icon: Briefcase,
-    accent: 'text-[#2563EB]',
+    iconColor: 'text-[#2563EB]',
   },
   {
-    title: 'Notion Workspace',
-    subtitle: 'Find architecture specs, project docs, or team pages',
-    query: 'Search Notion for Welcome to Notion or recent workspace pages.',
-    icon: FileText,
-    accent: 'text-[#B45309]',
+    source: 'Notion',
+    text: 'Search Notion for Welcome to Notion or recent workspace pages.',
+    icon: FileCode,
+    iconColor: 'text-amber-600',
   },
   {
-    title: 'Gmail Inbox',
-    subtitle: 'Look up recent emails, approvals, or project notifications',
-    query: 'Search my emails for EasyMark or Notion.',
+    source: 'Gmail',
+    text: 'Search my emails for EasyMark or Notion.',
     icon: Mail,
-    accent: 'text-[#BE123C]',
+    iconColor: 'text-rose-600',
   },
 ];
 
 export default function App() {
+  const [activeView, setActiveView] = useState('assistant');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [commandOpen, setCommandOpen] = useState(false);
+
   const [threads, setThreads] = useState(() => {
     try {
       const saved = localStorage.getItem('easymark_threads');
@@ -63,19 +71,43 @@ export default function App() {
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [healthStatus, setHealthStatus] = useState('healthy');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [traceModalOpen, setTraceModalOpen] = useState(false);
-  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
-  const [uploadModalOpen, setUploadModalOpen] = useState(false);
-  const [analyticsModalOpen, setAnalyticsModalOpen] = useState(false);
   const [selectedTraceData, setSelectedTraceData] = useState(null);
   const [errorMessage, setErrorMessage] = useState(null);
+  const [draftQuery, setDraftQuery] = useState('');
+  const [toasts, setToasts] = useState([]);
 
   const messagesEndRef = useRef(null);
 
+  const addToast = useCallback((toast) => {
+    const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev, { id, ...toast }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 3600);
+  }, []);
+
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  // Global Ctrl+K / Cmd+K shortcut for Command Palette
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isLoading]);
+    const handleGlobalKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKey);
+    return () => window.removeEventListener('keydown', handleGlobalKey);
+  }, []);
+
+  useEffect(() => {
+    if (activeView === 'assistant') {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, isLoading, activeView]);
 
   useEffect(() => {
     try {
@@ -85,21 +117,22 @@ export default function App() {
     }
   }, [threads]);
 
-  useEffect(() => {
+  const refreshHealth = useCallback(() => {
     getGatewayHealth()
       .then((res) => {
-        if (res && res.status) {
-          setHealthStatus(res.status);
-        }
+        if (res?.status) setHealthStatus(res.status);
       })
-      .catch(() => {
-        setHealthStatus('standby');
-      });
+      .catch(() => setHealthStatus('standby'));
   }, []);
 
+  useEffect(() => {
+    refreshHealth();
+  }, [refreshHealth]);
+
+  const currentThreadObj = threads.find((t) => t.id === currentThreadId);
+
   const handleNewChat = () => {
-    const newId = `session_${Date.now()}`;
-    setCurrentThreadId(newId);
+    setCurrentThreadId(`session_${Date.now()}`);
     setMessages([]);
     setErrorMessage(null);
   };
@@ -152,8 +185,7 @@ export default function App() {
     } catch {
       // Ignore network errors on delete
     }
-    const updated = threads.filter((t) => t.id !== threadId);
-    setThreads(updated);
+    setThreads((prev) => prev.filter((t) => t.id !== threadId));
     if (currentThreadId === threadId) {
       handleNewChat();
     }
@@ -161,6 +193,7 @@ export default function App() {
 
   const handleSendMessage = async (queryText) => {
     if (!queryText.trim() || isLoading) return;
+    setActiveView('assistant');
     setErrorMessage(null);
 
     const userMessage = {
@@ -176,7 +209,7 @@ export default function App() {
       role: 'assistant',
       content: '',
       isStreaming: true,
-      routing_decision: 'searching',
+      routing_decision: 'processing',
       citations: [],
       timestamp: new Date().toISOString(),
     };
@@ -212,9 +245,7 @@ export default function App() {
           accumulatedContent += token;
           setMessages((prev) =>
             prev.map((msg) =>
-              msg.id === asstId
-                ? { ...msg, content: accumulatedContent }
-                : msg
+              msg.id === asstId ? { ...msg, content: accumulatedContent } : msg
             )
           );
         },
@@ -237,9 +268,7 @@ export default function App() {
           currentTrace = tracePayload;
           setMessages((prev) =>
             prev.map((msg) =>
-              msg.id === asstId
-                ? { ...msg, execution_trace: tracePayload }
-                : msg
+              msg.id === asstId ? { ...msg, execution_trace: tracePayload } : msg
             )
           );
         },
@@ -248,11 +277,7 @@ export default function App() {
           setMessages((prev) =>
             prev.map((msg) =>
               msg.id === asstId
-                ? {
-                    ...msg,
-                    isStreaming: false,
-                    latency_ms: totalLatency,
-                  }
+                ? { ...msg, isStreaming: false, latency_ms: totalLatency }
                 : msg
             )
           );
@@ -263,7 +288,7 @@ export default function App() {
       });
 
       setThreads((prev) => {
-        const title = queryText.length > 42 ? `${queryText.substring(0, 42)}…` : queryText;
+        const title = queryText.length > 40 ? `${queryText.substring(0, 40)}…` : queryText;
         const finalAsst = {
           id: asstId,
           role: 'assistant',
@@ -322,12 +347,12 @@ export default function App() {
         const errMsg =
           (typeof rawErr === 'object' ? rawErr?.message : rawErr) ||
           innerErr.message ||
-          'Failed to reach EasyMark backend';
+          'Failed to reach EasyMark gateway';
         setErrorMessage(errMsg);
         const errorReply = {
           id: asstId,
           role: 'assistant',
-          content: `**Could not reach the backend service**: ${errMsg}\n\nMake sure both the Express gateway (port 5000) and FastAPI service (port 8000) are running.`,
+          content: `**Unable to complete request**: ${errMsg}\n\nVerify that both the Express gateway (port 5000) and FastAPI service (port 8000) are running.`,
           routing_decision: 'error',
           grounding_confidence: 0,
           timestamp: new Date().toISOString(),
@@ -355,112 +380,137 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#FAF9F7] text-[#1A1917] font-sans">
+    <div className="flex h-screen w-screen overflow-hidden bg-[#FAFAFA] text-zinc-950 font-sans">
       <Sidebar
+        activeView={activeView}
+        onNavigate={setActiveView}
         threads={threads}
         currentThreadId={currentThreadId}
         onSelectThread={handleSelectThread}
+        onNewChat={handleNewChat}
         onDeleteThread={handleDeleteThread}
-        onOpenDocuments={() => setUploadModalOpen(true)}
-        onOpenSettings={() => setSettingsModalOpen(true)}
+        onOpenCommandPalette={() => setCommandOpen(true)}
+        healthStatus={healthStatus}
         isOpen={sidebarOpen}
       />
 
       <div className="flex flex-col flex-1 h-full min-w-0">
         <Header
+          activeView={activeView}
+          currentThreadTitle={messages.length > 0 ? currentThreadObj?.title : null}
           onNewChat={handleNewChat}
-          healthStatus={healthStatus}
-          onOpenSettings={() => setSettingsModalOpen(true)}
-          onOpenUpload={() => setUploadModalOpen(true)}
-          onOpenAnalytics={() => setAnalyticsModalOpen(true)}
+          onGoToDocuments={() => setActiveView('documents')}
           onToggleSidebar={() => setSidebarOpen((v) => !v)}
+          onOpenCommandPalette={() => setCommandOpen(true)}
         />
 
-        {errorMessage && (
-          <div className="mx-6 mt-3 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between max-w-3xl self-center w-full">
-            <div className="flex items-center space-x-2">
-              <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
-              <span>{errorMessage}</span>
-            </div>
-            <button
-              onClick={() => setErrorMessage(null)}
-              className="text-rose-700 hover:text-rose-950 text-[11px] font-medium ml-4"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-8">
-          <div className="max-w-3xl mx-auto">
-            {messages.length === 0 ? (
-              <div className="py-10 sm:py-16 space-y-8">
-                <div className="space-y-2.5 max-w-xl">
-                  <h2 className="font-editorial text-4xl sm:text-[42px] leading-[1.12] text-[#1A1917] tracking-tight">
-                    What would you like to look up today?
-                  </h2>
-                  <p className="text-[15px] text-[#6E6A61] leading-relaxed">
-                    Ask a question across company policy PDFs, Jira tickets, Notion pages, or your Gmail inbox. Every answer links back to the source it came from.
-                  </p>
+        {activeView === 'assistant' && (
+          <>
+            {errorMessage && (
+              <div className="mx-6 mt-3 px-4 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between max-w-3xl self-center w-full">
+                <div className="flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                  <span>{errorMessage}</span>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setErrorMessage(null)}
+                  className="text-rose-700 hover:text-rose-950 text-[11px] font-medium ml-4"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {STARTER_PROMPTS.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.title}
-                        type="button"
-                        onClick={() => handleSendMessage(item.query)}
-                        disabled={isLoading}
-                        className="group p-4 rounded-xl bg-[#FFFFFF] border border-[#E8E5DE] hover:border-[#C9C4B8] hover:shadow-[0_2px_8px_rgba(26,25,23,0.04)] text-left transition-all flex flex-col justify-between"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between mb-2">
-                            <div className="flex items-center space-x-2">
-                              <Icon className={`w-4 h-4 ${item.accent}`} />
-                              <span className="font-semibold text-[13px] text-[#1A1917]">
-                                {item.title}
+            <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6">
+              <div className="max-w-3xl mx-auto">
+                {messages.length === 0 ? (
+                  <div className="py-10 sm:py-14 space-y-6">
+                    <div className="space-y-1.5">
+                      <h1 className="text-xl font-semibold text-zinc-950 tracking-tight">
+                        Ask EasyMark
+                      </h1>
+                      <p className="text-[13.5px] text-zinc-500">
+                        Search indexed company policies, Jira issues, Notion pages, and Gmail from one thread.
+                      </p>
+                    </div>
+
+                    <div className="border border-zinc-200 rounded-xl bg-white divide-y divide-zinc-100 overflow-hidden">
+                      <div className="px-4 py-2 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                        Suggested queries
+                      </div>
+                      {SUGGESTED_PROMPTS.map((item) => {
+                        const Icon = item.icon;
+                        return (
+                          <button
+                            key={item.source}
+                            type="button"
+                            disabled={isLoading}
+                            onClick={() => handleSendMessage(item.text)}
+                            className="w-full px-4 py-3 flex items-center justify-between gap-4 text-left hover:bg-zinc-50 transition-colors group"
+                          >
+                            <div className="flex items-center space-x-3 min-w-0">
+                              <Icon className={`w-4 h-4 flex-shrink-0 ${item.iconColor}`} />
+                              <span className="text-[13px] text-zinc-800 group-hover:text-zinc-950 truncate">
+                                {item.text}
                               </span>
                             </div>
-                            <ArrowUpRight className="w-3.5 h-3.5 text-[#ABA69B] group-hover:text-[#1A1917] transition-colors" />
-                          </div>
-                          <p className="text-[12px] text-[#6E6A61] leading-relaxed">
-                            {item.subtitle}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                            <div className="flex items-center space-x-2 flex-shrink-0">
+                              <span className="px-2 py-0.5 rounded bg-zinc-100 text-[11px] font-medium text-zinc-600">
+                                {item.source}
+                              </span>
+                              <CornerDownLeft className="w-3.5 h-3.5 text-zinc-300 group-hover:text-zinc-600 transition-colors" />
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  messages.map((msg) => (
+                    <ChatMessage
+                      key={msg.id}
+                      message={msg}
+                      onOpenTrace={handleOpenTrace}
+                      onNotify={addToast}
+                    />
+                  ))
+                )}
+
+                {isLoading && !messages.some((m) => m.isStreaming) && (
+                  <div className="flex items-center space-x-2.5 py-3 text-xs text-zinc-500">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563EB]" />
+                    <span>Searching workspace sources…</span>
+                  </div>
+                )}
+
+                <div ref={messagesEndRef} />
               </div>
-            ) : (
-              messages.map((msg) => (
-                <ChatMessage
-                  key={msg.id}
-                  message={msg}
-                  onOpenTrace={() => handleOpenTrace(msg)}
-                />
-              ))
-            )}
+            </div>
 
-            {isLoading && !messages.some((m) => m.isStreaming) && (
-              <div className="flex items-start space-x-3.5 mb-8">
-                <div className="w-7 h-7 rounded-lg bg-[#1A1917] text-[#FAF9F7] flex items-center justify-center text-[11px] font-semibold flex-shrink-0">
-                  EM
-                </div>
-                <div className="px-4 py-3 rounded-2xl bg-[#FFFFFF] border border-[#EAE7DF] text-[13px] text-[#5C5850] flex items-center space-x-2.5">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#1A1917]" />
-                  <span>Looking through your documents and connected tools…</span>
-                </div>
-              </div>
-            )}
+            <ChatInput
+              onSendMessage={handleSendMessage}
+              isLoading={isLoading}
+              draftQuery={draftQuery}
+              onClearDraft={() => setDraftQuery('')}
+            />
+          </>
+        )}
 
-            <div ref={messagesEndRef} />
-          </div>
-        </div>
+        {activeView === 'documents' && (
+          <DocumentsView
+            onNotify={addToast}
+            onDocumentsChanged={refreshHealth}
+            onAskAboutDocument={(prompt) => {
+              setActiveView('assistant');
+              setDraftQuery(prompt);
+            }}
+          />
+        )}
 
-        <ChatInput onSendMessage={handleSendMessage} isLoading={isLoading} />
+        {activeView === 'integrations' && <IntegrationsView onNotify={addToast} />}
+
+        {activeView === 'analytics' && <AnalyticsView />}
       </div>
 
       {selectedTraceData && (
@@ -472,21 +522,17 @@ export default function App() {
         />
       )}
 
-      <SettingsModal
-        isOpen={settingsModalOpen}
-        onClose={() => setSettingsModalOpen(false)}
+      <CommandPalette
+        isOpen={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        onNavigate={setActiveView}
+        onNewChat={handleNewChat}
+        onRunQuery={(q) => handleSendMessage(q)}
+        threads={threads}
+        onSelectThread={handleSelectThread}
       />
 
-      <UploadModal
-        isOpen={uploadModalOpen}
-        onClose={() => setUploadModalOpen(false)}
-        onDocumentUpdated={() => getGatewayHealth().catch(() => {})}
-      />
-
-      <AnalyticsModal
-        isOpen={analyticsModalOpen}
-        onClose={() => setAnalyticsModalOpen(false)}
-      />
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

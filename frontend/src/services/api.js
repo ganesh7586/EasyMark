@@ -65,7 +65,7 @@ export async function streamAgentQuery(
 
       buffer += decoder.decode(value, { stream: true });
       const events = buffer.split('\n\n');
-      buffer = events.pop(); // Retain remainder in buffer
+      buffer = events.pop();
 
       for (const eventStr of events) {
         if (!eventStr.trim()) continue;
@@ -123,6 +123,19 @@ export async function getGatewayHealth() {
 
 export async function getMCPCategories() {
   const response = await api.get('/mcp/categories');
+  return response.data;
+}
+
+export async function listMcpTools() {
+  const response = await api.get('/mcp/tools');
+  return response.data;
+}
+
+export async function callMcpTool(name, toolArgs = {}) {
+  const response = await api.post('/mcp/tools/call', {
+    name,
+    arguments: toolArgs,
+  });
   return response.data;
 }
 

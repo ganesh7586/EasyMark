@@ -6,7 +6,6 @@ import {
   Mail,
   ChevronDown,
   ChevronUp,
-  BookOpen,
 } from 'lucide-react';
 
 export default function CitationCard({ citations = [], groundingConfidence = null }) {
@@ -26,22 +25,20 @@ export default function CitationCard({ citations = [], groundingConfidence = nul
     return 'document';
   };
 
-  const getSourceIcon = (category) => {
+  const getIcon = (category) => {
     switch (category) {
       case 'jira':
         return <Briefcase className="w-3.5 h-3.5 text-[#2563EB]" />;
       case 'notion':
-        return <FileCode className="w-3.5 h-3.5 text-[#B45309]" />;
+        return <FileCode className="w-3.5 h-3.5 text-amber-600" />;
       case 'gmail':
-        return <Mail className="w-3.5 h-3.5 text-[#BE123C]" />;
-      case 'workspace':
-        return <Briefcase className="w-3.5 h-3.5 text-[#4A4740]" />;
+        return <Mail className="w-3.5 h-3.5 text-rose-600" />;
       default:
-        return <FileText className="w-3.5 h-3.5 text-[#4A4740]" />;
+        return <FileText className="w-3.5 h-3.5 text-zinc-500" />;
     }
   };
 
-  const getCategoryLabel = (category) => {
+  const getLabel = (category) => {
     switch (category) {
       case 'jira':
         return 'Jira';
@@ -50,38 +47,37 @@ export default function CitationCard({ citations = [], groundingConfidence = nul
       case 'gmail':
         return 'Gmail';
       case 'workspace':
-        return 'Live tool';
+        return 'Live App';
       default:
-        return 'Policy PDF';
+        return 'Document';
     }
   };
 
   return (
-    <div className="mt-4 rounded-xl border border-[#EAE7DF] bg-[#FAF9F7] overflow-hidden text-xs">
+    <div className="mt-3.5 border border-zinc-200 rounded-lg bg-[#FAFAFA] overflow-hidden text-xs">
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-[#F3F1EC] transition-colors"
+        className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-zinc-100/80 transition-colors"
       >
         <div className="flex items-center space-x-2">
-          <BookOpen className="w-3.5 h-3.5 text-[#5C5850]" />
-          <span className="font-medium text-[#1A1917]">
-            {citations.length} verified source{citations.length === 1 ? '' : 's'}
+          <span className="font-medium text-zinc-800">
+            Sources ({citations.length})
           </span>
           {groundingConfidence !== null && groundingConfidence !== undefined && (
-            <span className="text-[11px] text-[#6E6A61]">
-              · {(groundingConfidence * 100).toFixed(0)}% confidence
+            <span className="text-[11px] text-zinc-500 tabular-nums">
+              {(groundingConfidence * 100).toFixed(0)}% confidence
             </span>
           )}
         </div>
-        <div className="flex items-center space-x-1 text-[#6E6A61]">
-          <span className="text-[11px]">{isOpen ? 'Hide' : 'Show sources'}</span>
+        <span className="flex items-center space-x-1 text-[11px] text-zinc-500">
+          <span>{isOpen ? 'Hide' : 'Inspect'}</span>
           {isOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-        </div>
+        </span>
       </button>
 
       {isOpen && (
-        <div className="p-3 border-t border-[#EAE7DF] bg-[#FFFFFF] grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="border-t border-zinc-200 bg-white divide-y divide-zinc-100">
           {citations.map((cite, idx) => {
             const isObj = typeof cite === 'object' && cite !== null;
             const category = isObj ? inferCategory(cite) : 'document';
@@ -101,39 +97,28 @@ export default function CitationCard({ citations = [], groundingConfidence = nul
             const score = isObj && cite.score !== undefined ? cite.score : null;
 
             return (
-              <div
-                key={idx}
-                className="p-3 rounded-lg border border-[#EAE7DF] bg-[#FAF9F7] flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <div className="flex items-center space-x-1.5 font-medium text-[#1A1917] min-w-0">
-                      {getSourceIcon(category)}
-                      <span className="truncate">{title}</span>
-                    </div>
-                    <span className="px-1.5 py-0.5 rounded bg-[#EFECE5] text-[10px] font-medium text-[#5C5850] flex-shrink-0">
-                      {getCategoryLabel(category)}
+              <div key={idx} className="px-3 py-2.5 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center space-x-2 min-w-0">
+                    {getIcon(category)}
+                    <span className="font-medium text-zinc-900 truncate">{title}</span>
+                    {subtitle && <span className="text-zinc-400 flex-shrink-0">· {subtitle}</span>}
+                  </div>
+                  <div className="flex items-center space-x-2 flex-shrink-0">
+                    {score !== null && (
+                      <span className="text-[11px] text-zinc-500 tabular-nums">
+                        {(score * 100).toFixed(0)}%
+                      </span>
+                    )}
+                    <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-[10px] font-medium text-zinc-600">
+                      {getLabel(category)}
                     </span>
                   </div>
-
-                  {subtitle && (
-                    <div className="text-[11px] text-[#6E6A61] mb-1.5">{subtitle}</div>
-                  )}
-
-                  {snippet && (
-                    <p className="text-[11px] text-[#5C5850] line-clamp-3 leading-relaxed bg-[#FFFFFF] p-2 rounded border border-[#ECEAE3]">
-                      {snippet}
-                    </p>
-                  )}
                 </div>
-
-                {score !== null && (
-                  <div className="mt-2 pt-1.5 border-t border-[#EAE7DF] flex items-center justify-between text-[10px] text-[#7A756B]">
-                    <span>Relevance match</span>
-                    <span className="font-medium text-[#1A1917]">
-                      {(score * 100).toFixed(0)}%
-                    </span>
-                  </div>
+                {snippet && (
+                  <p className="text-[11px] text-zinc-600 line-clamp-2 pl-5.5 leading-relaxed">
+                    {snippet}
+                  </p>
                 )}
               </div>
             );
