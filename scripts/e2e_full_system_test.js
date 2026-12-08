@@ -57,6 +57,7 @@ async function runTestSuite() {
         PYTHONUNBUFFERED: '1',
         MONGODB_URI: 'mock',
         JIRA_API_TOKEN: '',
+        JIRA_PROJECT_KEY: 'ALPHA',
         NOTION_API_KEY: '',
         GMAIL_REFRESH_TOKEN: '',
       },

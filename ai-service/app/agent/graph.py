@@ -8,6 +8,7 @@ import time
 from typing import Any, Callable, Dict, Optional, Tuple
 
 from app.agent.state import AgentState
+from app.core.config import settings
 from app.agent.evaluator import evaluate_query_node
 from app.agent.validator import evaluate_evidence_node
 from app.rag.rag_service import StaticRAGService
@@ -256,15 +257,22 @@ def mcp_tools_node(state: AgentState) -> AgentState:
     for tool_name in tools_to_run:
         # Prepare arguments based on extracted entities
         args: Dict[str, Any] = {}
+        active_jira_project = settings.JIRA_PROJECT_KEY or "ALPHA"
         if tool_name == "jira_get_blockers":
-            args = {"project_key": "ALPHA"}
+            args = {"project_key": active_jira_project}
         elif tool_name == "jira_get_sprint_issues":
-            args = {"project_key": "ALPHA"}
+            args = {"project_key": active_jira_project}
         elif tool_name == "jira_get_issue_details":
-            issue_key = state.extracted_entities.get("jira_issues", ["ALPHA-101"])[0]
+            issue_key = state.extracted_entities.get("jira_issues", [f"{active_jira_project}-101"])[0]
             args = {"issue_key": issue_key}
         elif tool_name == "jira_search_issues":
-            args = {"query": state.query}
+            cleaned = re.sub(
+                r"^(?:search|find|check|look up|get)\s+(?:in\s+|my\s+)?jira\s*(?:issues?|tickets?)?\s*(?:for|about|matching|regarding)?\s*",
+                "",
+                state.query,
+                flags=re.IGNORECASE,
+            ).strip()
+            args = {"query": cleaned or state.query, "project_key": active_jira_project}
         elif tool_name == "notion_get_page":
             notion_id = state.extracted_entities.get("notion_ids", [state.query])[0]
             args = {"page_id_or_title": notion_id}

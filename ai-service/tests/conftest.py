@@ -23,5 +23,6 @@ def _isolate_external_credentials_for_unit_tests():
         "GROQ_API_KEY",
     ):
         mp.setattr(settings, field, None, raising=False)
+    mp.setattr(settings, "JIRA_PROJECT_KEY", "ALPHA", raising=False)
     yield
     mp.undo()

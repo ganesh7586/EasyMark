@@ -263,8 +263,9 @@ class JiraClient:
         proj = (project_key or self.default_project).upper()
         clean_q = query.strip().lower()
 
+        safe_q = query.replace('"', '\\"')
         if self.is_live:
-            jql = f'project = {proj} AND (text ~ "{query}" OR summary ~ "{query}")'
+            jql = f'project = {proj} AND (text ~ "{safe_q}" OR summary ~ "{safe_q}")'
             return self._live_search(jql)
 
         matches = []
@@ -300,12 +301,12 @@ class JiraClient:
                     fields = data.get("fields", {})
                     return {
                         "key": data.get("key"),
-                        "project": fields.get("project", {}).get("key"),
+                        "project": (fields.get("project") or {}).get("key"),
                         "summary": fields.get("summary"),
-                        "issue_type": fields.get("issuetype", {}).get("name"),
-                        "priority": fields.get("priority", {}).get("name"),
-                        "status": fields.get("status", {}).get("name"),
-                        "assignee": fields.get("assignee", {}).get("displayName", "Unassigned"),
+                        "issue_type": (fields.get("issuetype") or {}).get("name"),
+                        "priority": (fields.get("priority") or {}).get("name"),
+                        "status": (fields.get("status") or {}).get("name"),
+                        "assignee": (fields.get("assignee") or {}).get("displayName", "Unassigned"),
                         "description": str(fields.get("description", "")),
                         "labels": fields.get("labels", []),
                     }
@@ -314,13 +315,17 @@ class JiraClient:
             return {"error": "Live Jira API Connection Failed", "detail": str(err)}
 
     def _live_search(self, jql: str) -> List[Dict[str, Any]]:
-        url = f"{self.base_url}/rest/api/3/search"
+        url = f"{self.base_url}/rest/api/3/search/jql"
         try:
             with httpx.Client(timeout=10.0) as client:
                 resp = client.post(
                     url,
                     auth=(self.email, self.api_token),
-                    json={"jql": jql, "maxResults": 20},
+                    json={
+                        "jql": jql,
+                        "maxResults": 20,
+                        "fields": ["project", "summary", "issuetype", "priority", "status", "assignee", "labels"],
+                    },
                 )
                 if resp.status_code == 200:
                     data = resp.json()
@@ -329,12 +334,12 @@ class JiraClient:
                         fields = item.get("fields", {})
                         issues.append({
                             "key": item.get("key"),
-                            "project": fields.get("project", {}).get("key"),
+                            "project": (fields.get("project") or {}).get("key"),
                             "summary": fields.get("summary"),
-                            "issue_type": fields.get("issuetype", {}).get("name"),
-                            "priority": fields.get("priority", {}).get("name"),
-                            "status": fields.get("status", {}).get("name"),
-                            "assignee": fields.get("assignee", {}).get("displayName", "Unassigned"),
+                            "issue_type": (fields.get("issuetype") or {}).get("name"),
+                            "priority": (fields.get("priority") or {}).get("name"),
+                            "status": (fields.get("status") or {}).get("name"),
+                            "assignee": (fields.get("assignee") or {}).get("displayName", "Unassigned"),
                             "labels": fields.get("labels", []),
                         })
                     return issues
@@ -364,7 +369,7 @@ def get_jira_client() -> JiraClient:
     description="Fetch current sprint issues from Jira with optional filtering by status (To Do, In Progress, Blocked, Done) or assignee.",
 )
 def jira_get_sprint_issues(
-    project_key: str = "ALPHA",
+    project_key: Optional[str] = None,
     status: Optional[str] = None,
     assignee: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
@@ -384,7 +389,7 @@ def jira_get_sprint_issues(
     name="jira_get_blockers",
     description="Find critical blocker issues and SEV-1/SEV-2 incidents currently impeding sprint delivery in Jira.",
 )
-def jira_get_blockers(project_key: str = "ALPHA") -> List[Dict[str, Any]]:
+def jira_get_blockers(project_key: Optional[str] = None) -> List[Dict[str, Any]]:
     """
     Identify active blockers and high-priority outages.
 
@@ -414,7 +419,7 @@ def jira_get_issue_details(issue_key: str) -> Dict[str, Any]:
     name="jira_search_issues",
     description="Search Jira issues by keyword, error message, or component across summaries, descriptions, and labels.",
 )
-def jira_search_issues(query: str, project_key: str = "ALPHA") -> List[Dict[str, Any]]:
+def jira_search_issues(query: str, project_key: Optional[str] = None) -> List[Dict[str, Any]]:
     """
     Keyword search across project issues.
 
