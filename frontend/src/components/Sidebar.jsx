@@ -4,31 +4,38 @@ import {
   Trash2,
   BookOpen,
   Briefcase,
-  FileCode,
+  FileText,
   Mail,
-  Clock
 } from 'lucide-react';
 
 export default function Sidebar({
   threads,
   currentThreadId,
   onSelectThread,
-  onDeleteThread
+  onDeleteThread,
+  onOpenDocuments,
+  onOpenSettings,
+  isOpen = true,
 }) {
+  if (!isOpen) return null;
+
   return (
-    <aside className="w-80 border-r border-slate-800 bg-slate-900/50 flex flex-col h-full overflow-hidden">
-      {/* Session Threads Section */}
-      <div className="p-4 border-b border-slate-800 flex-1 overflow-y-auto">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Active Sessions ({threads.length})
+    <aside className="w-72 border-r border-[#E8E5DE] bg-[#F3F1EC] flex flex-col h-full overflow-hidden flex-shrink-0">
+      {/* Recent Conversations */}
+      <div className="p-3.5 flex-1 overflow-y-auto">
+        <div className="px-2 mb-2.5 flex items-center justify-between">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#7A756B]">
+            Conversations
           </span>
+          {threads.length > 0 && (
+            <span className="text-[11px] text-[#8E897E]">{threads.length}</span>
+          )}
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           {threads.length === 0 ? (
-            <div className="p-4 rounded-xl border border-dashed border-slate-800 text-center text-xs text-slate-500">
-              No previous threads. Send a query to start session tracking.
+            <div className="px-3 py-6 text-center text-xs text-[#8A857B] leading-relaxed">
+              Your past questions and follow-ups will appear here.
             </div>
           ) : (
             threads.map((t) => {
@@ -37,19 +44,25 @@ export default function Sidebar({
                 <div
                   key={t.id}
                   onClick={() => onSelectThread(t.id)}
-                  className={`group px-3 py-2.5 rounded-xl cursor-pointer flex items-center justify-between text-xs transition-all ${
+                  className={`group px-2.5 py-2 rounded-lg cursor-pointer flex items-center justify-between text-[13px] transition-colors ${
                     isActive
-                      ? 'bg-sky-500/10 border border-sky-500/30 text-sky-200 shadow-sm'
-                      : 'hover:bg-slate-800/60 border border-transparent text-slate-300'
+                      ? 'bg-[#FFFFFF] text-[#1A1917] shadow-[0_1px_2px_rgba(0,0,0,0.04)] border border-[#E6E3DB]'
+                      : 'text-[#4A4740] hover:bg-[#EAE7DF] border border-transparent'
                   }`}
                 >
-                  <div className="flex items-center space-x-2.5 truncate">
-                    <MessageSquare className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-sky-400' : 'text-slate-500'}`} />
+                  <div className="flex items-center space-x-2.5 min-w-0">
+                    <MessageSquare
+                      className={`w-3.5 h-3.5 flex-shrink-0 ${
+                        isActive ? 'text-[#1A1917]' : 'text-[#8C877D]'
+                      }`}
+                    />
                     <div className="truncate">
-                      <div className="font-medium truncate">{t.title || t.id}</div>
-                      <div className="text-[10px] text-slate-500 flex items-center space-x-1">
-                        <Clock className="w-2.5 h-2.5" />
-                        <span>{t.turnsCount} turn(s)</span>
+                      <div className="font-medium truncate leading-snug">
+                        {t.title || 'Untitled conversation'}
+                      </div>
+                      <div className="text-[11px] text-[#8A857B]">
+                        {Math.max(1, Math.ceil((t.turnsCount || 2) / 2))} exchange
+                        {Math.ceil((t.turnsCount || 2) / 2) === 1 ? '' : 's'}
                       </div>
                     </div>
                   </div>
@@ -59,8 +72,8 @@ export default function Sidebar({
                       e.stopPropagation();
                       onDeleteThread(t.id);
                     }}
-                    title="Delete session"
-                    className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-rose-500/20 hover:text-rose-400 text-slate-500 transition-all"
+                    title="Delete conversation"
+                    className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-[#E2DED4] hover:text-rose-700 text-[#8A857B] transition-all"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -71,61 +84,80 @@ export default function Sidebar({
         </div>
       </div>
 
-      {/* Integrated Live Knowledge Sources */}
-      <div className="p-4 border-t border-slate-800 bg-slate-950/60 space-y-3">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-between">
-          <span>Integrated Sources</span>
-          <span className="text-[10px] text-emerald-400 font-mono">100% Operational</span>
-        </span>
+      {/* Connected Workspace Tools */}
+      <div className="p-3.5 border-t border-[#E6E3DB] bg-[#EFECE5] space-y-2">
+        <div className="px-1.5 flex items-center justify-between">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#7A756B]">
+            Workspace Sources
+          </span>
+          <button
+            onClick={onOpenSettings}
+            className="text-[11px] text-[#5C5850] hover:text-[#1A1917] font-medium"
+          >
+            Manage
+          </button>
+        </div>
 
-        <div className="space-y-2 text-xs">
-          {/* Static RAG */}
-          <div className="p-2 rounded-lg bg-slate-900 border border-slate-800/80 flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <BookOpen className="w-3.5 h-3.5 text-sky-400" />
+        <div className="space-y-1 text-xs">
+          <button
+            type="button"
+            onClick={onOpenDocuments}
+            className="w-full px-2.5 py-2 rounded-lg hover:bg-[#E7E3DA] flex items-center justify-between text-left transition-colors"
+          >
+            <div className="flex items-center space-x-2.5">
+              <BookOpen className="w-3.5 h-3.5 text-[#4A4740]" />
               <div>
-                <div className="font-medium text-slate-200">Static Policy RAG</div>
-                <div className="text-[10px] text-slate-500">3 PDFs • 24 Chunks • MiniLM</div>
+                <div className="font-medium text-[#1A1917]">Company Handbooks</div>
+                <div className="text-[11px] text-[#7A756B]">HR rules, SLAs & charter PDFs</div>
               </div>
             </div>
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          </div>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 flex-shrink-0" />
+          </button>
 
-          {/* Jira */}
-          <div className="p-2 rounded-lg bg-slate-900 border border-slate-800/80 flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <Briefcase className="w-3.5 h-3.5 text-blue-400" />
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="w-full px-2.5 py-2 rounded-lg hover:bg-[#E7E3DA] flex items-center justify-between text-left transition-colors"
+          >
+            <div className="flex items-center space-x-2.5">
+              <Briefcase className="w-3.5 h-3.5 text-[#2563EB]" />
               <div>
-                <div className="font-medium text-slate-200">Atlassian Jira Cloud</div>
-                <div className="text-[10px] text-slate-500">Blockers, Sprints & SEV-1</div>
+                <div className="font-medium text-[#1A1917]">Jira</div>
+                <div className="text-[11px] text-[#7A756B]">Tasks, sprints & blockers</div>
               </div>
             </div>
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-          </div>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 flex-shrink-0" />
+          </button>
 
-          {/* Notion */}
-          <div className="p-2 rounded-lg bg-slate-900 border border-slate-800/80 flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <FileCode className="w-3.5 h-3.5 text-amber-400" />
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="w-full px-2.5 py-2 rounded-lg hover:bg-[#E7E3DA] flex items-center justify-between text-left transition-colors"
+          >
+            <div className="flex items-center space-x-2.5">
+              <FileText className="w-3.5 h-3.5 text-[#B45309]" />
               <div>
-                <div className="font-medium text-slate-200">Notion Workspace</div>
-                <div className="text-[10px] text-slate-500">PRDs, Specs & Sync Notes</div>
+                <div className="font-medium text-[#1A1917]">Notion</div>
+                <div className="text-[11px] text-[#7A756B]">Pages, specs & notes</div>
               </div>
             </div>
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-          </div>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 flex-shrink-0" />
+          </button>
 
-          {/* Gmail */}
-          <div className="p-2 rounded-lg bg-slate-900 border border-slate-800/80 flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <Mail className="w-3.5 h-3.5 text-rose-400" />
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="w-full px-2.5 py-2 rounded-lg hover:bg-[#E7E3DA] flex items-center justify-between text-left transition-colors"
+          >
+            <div className="flex items-center space-x-2.5">
+              <Mail className="w-3.5 h-3.5 text-[#BE123C]" />
               <div>
-                <div className="font-medium text-slate-200">Google Workspace</div>
-                <div className="text-[10px] text-slate-500">Escalations & Approvals</div>
+                <div className="font-medium text-[#1A1917]">Gmail</div>
+                <div className="text-[11px] text-[#7A756B]">Inbox & email threads</div>
               </div>
             </div>
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-          </div>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 flex-shrink-0" />
+          </button>
         </div>
       </div>
     </aside>

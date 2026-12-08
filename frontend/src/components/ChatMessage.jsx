@@ -1,15 +1,10 @@
 import React from 'react';
-import { 
-  User, 
-  CheckCircle2, 
-  Activity, 
-  Clock, 
-  Copy, 
-  Check, 
-  Bot,
-  Compass,
+import {
+  Copy,
+  Check,
   Volume2,
-  VolumeX
+  VolumeX,
+  ListTree,
 } from 'lucide-react';
 import CitationCard from './CitationCard';
 
@@ -44,74 +39,41 @@ export default function ChatMessage({ message, onOpenTrace }) {
     }
   };
 
-  const getRouterBadge = (decision) => {
+  const getSourceBadge = (decision) => {
     switch (decision?.toLowerCase()) {
       case 'static_rag':
-        return { label: 'Static Policy RAG', color: 'bg-sky-500/10 text-sky-400 border-sky-500/20' };
+        return { label: 'Company Handbooks', style: 'bg-[#EEF4FF] text-[#1D4ED8] border-[#DCE7FE]' };
+      case 'mcp_tools':
       case 'mcp_live':
-        return { label: 'Live Enterprise MCP', color: 'bg-amber-500/10 text-amber-400 border-amber-500/20' };
+        return { label: 'Connected Apps', style: 'bg-[#FEF3C7]/70 text-[#92400E] border-[#FDE68A]' };
       case 'hybrid':
-        return { label: 'Hybrid RAG + MCP', color: 'bg-purple-500/10 text-purple-400 border-purple-500/20' };
+        return { label: 'Handbooks & Live Apps', style: 'bg-[#F3EFE6] text-[#4A4740] border-[#E4DFD3]' };
+      case 'direct_response':
       case 'direct_llm':
-        return { label: 'Direct Synthesis', color: 'bg-slate-500/10 text-slate-400 border-slate-500/20' };
+        return { label: 'Direct Answer', style: 'bg-[#F3F1EC] text-[#5C5850] border-[#E6E3DB]' };
+      case 'error':
+        return { label: 'Connection Error', style: 'bg-rose-50 text-rose-700 border-rose-200' };
       default:
-        return { label: decision || 'Autonomous Route', color: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' };
+        return { label: decision || 'Searching…', style: 'bg-[#F3F1EC] text-[#5C5850] border-[#E6E3DB]' };
     }
   };
 
-  const badgeInfo = getRouterBadge(message.routing_decision);
-
-  // Markdown-like light formatting for paragraphs, bold, inline code, and lists
-  const formatContent = (text) => {
-    if (!text) return null;
-    const lines = text.split('\n');
-    return lines.map((line, idx) => {
-      // Headers
-      if (line.startsWith('### ')) {
-        return <h4 key={idx} className="text-sm font-bold text-white mt-3 mb-1">{line.replace('### ', '')}</h4>;
-      }
-      if (line.startsWith('## ')) {
-        return <h3 key={idx} className="text-base font-bold text-white mt-4 mb-2">{line.replace('## ', '')}</h3>;
-      }
-      if (line.startsWith('# ')) {
-        return <h2 key={idx} className="text-lg font-bold text-white mt-4 mb-2">{line.replace('# ', '')}</h2>;
-      }
-      // Bullet list items
-      if (line.startsWith('- ') || line.startsWith('* ')) {
-        const bulletText = line.substring(2);
-        return (
-          <li key={idx} className="ml-4 list-disc text-slate-300 my-1 leading-relaxed">
-            {renderInline(bulletText)}
-          </li>
-        );
-      }
-      // Blank lines
-      if (!line.trim()) {
-        return <div key={idx} className="h-2" />;
-      }
-      // Standard paragraph
-      return (
-        <p key={idx} className="text-slate-300 leading-relaxed my-1">
-          {renderInline(line)}
-        </p>
-      );
-    });
-  };
-
-  // Helper for inline bold, code backticks
   const renderInline = (str) => {
     const parts = str.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
     return parts.map((part, i) => {
       if (part.startsWith('`') && part.endsWith('`')) {
         return (
-          <code key={i} className="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 font-mono text-[11px] border border-slate-700/60">
+          <code
+            key={i}
+            className="px-1.5 py-0.5 rounded bg-[#F3F1EC] text-[#1A1917] font-mono text-[12px] border border-[#E5E2DA]"
+          >
             {part.slice(1, -1)}
           </code>
         );
       }
       if (part.startsWith('**') && part.endsWith('**')) {
         return (
-          <strong key={i} className="font-semibold text-white">
+          <strong key={i} className="font-semibold text-[#1A1917]">
             {part.slice(2, -2)}
           </strong>
         );
@@ -120,122 +82,179 @@ export default function ChatMessage({ message, onOpenTrace }) {
     });
   };
 
+  // Supports fenced ``` code blocks cleanly alongside headings, lists, and prose
+  const formatContent = (text) => {
+    if (!text) return null;
+    const segments = text.split(/(```[\s\S]*?```)/g);
+
+    return segments.map((segment, segIdx) => {
+      if (segment.startsWith('```') && segment.endsWith('```')) {
+        const inner = segment.slice(3, -3);
+        const firstNewline = inner.indexOf('\n');
+        const lang = firstNewline !== -1 ? inner.slice(0, firstNewline).trim() : '';
+        const body = firstNewline !== -1 ? inner.slice(firstNewline + 1).trim() : inner.trim();
+
+        return (
+          <div key={`code-${segIdx}`} className="my-3 rounded-xl border border-[#E6E3DB] bg-[#FAF9F7] overflow-hidden">
+            {lang && (
+              <div className="px-3 py-1 border-b border-[#E6E3DB] bg-[#F3F1EC] text-[10px] font-medium uppercase tracking-wider text-[#6E6A61]">
+                {lang}
+              </div>
+            )}
+            <pre className="p-3 text-[12px] font-mono text-[#2C2A26] overflow-x-auto leading-relaxed">
+              {body}
+            </pre>
+          </div>
+        );
+      }
+
+      const lines = segment.split('\n');
+      return lines.map((line, idx) => {
+        const key = `${segIdx}-${idx}`;
+        if (line.startsWith('### ')) {
+          return (
+            <h4 key={key} className="text-[14px] font-semibold text-[#1A1917] mt-3.5 mb-1">
+              {renderInline(line.replace('### ', ''))}
+            </h4>
+          );
+        }
+        if (line.startsWith('## ')) {
+          return (
+            <h3 key={key} className="text-[15px] font-semibold text-[#1A1917] mt-4 mb-1.5">
+              {renderInline(line.replace('## ', ''))}
+            </h3>
+          );
+        }
+        if (line.startsWith('# ')) {
+          return (
+            <h2 key={key} className="text-[16px] font-semibold text-[#1A1917] mt-4 mb-2">
+              {renderInline(line.replace('# ', ''))}
+            </h2>
+          );
+        }
+        if (line.startsWith('- ') || line.startsWith('* ')) {
+          return (
+            <li key={key} className="ml-5 list-disc text-[#2E2C28] my-1 leading-relaxed">
+              {renderInline(line.substring(2))}
+            </li>
+          );
+        }
+        if (!line.trim()) {
+          return <div key={key} className="h-2" />;
+        }
+        return (
+          <p key={key} className="text-[#2E2C28] leading-[1.65] my-1.5">
+            {renderInline(line)}
+          </p>
+        );
+      });
+    });
+  };
+
   if (isUser) {
     return (
       <div className="flex justify-end mb-6">
-        <div className="flex items-start space-x-3 max-w-2xl">
-          <div className="bg-sky-600 text-white px-4 py-3 rounded-2xl rounded-tr-sm shadow-md text-sm leading-relaxed">
-            <p className="whitespace-pre-wrap">{message.content}</p>
-            <div className="mt-1 text-[10px] text-sky-200 text-right opacity-80">
-              {message.timestamp ? new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}
-            </div>
-          </div>
-          <div className="w-8 h-8 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 flex-shrink-0 shadow-sm">
-            <User className="w-4 h-4" />
-          </div>
+        <div className="max-w-xl bg-[#EFECE5] text-[#1A1917] px-4 py-3 rounded-2xl rounded-tr-sm border border-[#E4E0D6] text-[14px] leading-relaxed">
+          <p className="whitespace-pre-wrap">{message.content}</p>
         </div>
       </div>
     );
   }
 
+  const badgeInfo = getSourceBadge(message.routing_decision);
+
   return (
-    <div className="flex justify-start mb-6">
-      <div className="flex items-start space-x-3 max-w-3xl w-full">
-        {/* Agent Avatar */}
-        <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-sky-600 to-indigo-600 flex items-center justify-center text-white flex-shrink-0 shadow-md shadow-sky-600/20">
-          <Bot className="w-4 h-4" />
+    <div className="mb-8">
+      <div className="flex items-start space-x-3.5">
+        <div className="w-7 h-7 rounded-lg bg-[#1A1917] text-[#FAF9F7] flex items-center justify-center text-[11px] font-semibold flex-shrink-0 mt-0.5">
+          EM
         </div>
 
-        {/* Assistant Content Box */}
-        <div className="flex-1 bg-slate-900 border border-slate-800 rounded-2xl rounded-tl-sm p-4 text-sm shadow-lg">
-          {/* Header Row: Routing Badge & Grounding Pill */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800/80 text-xs">
+        <div className="flex-1 min-w-0 bg-[#FFFFFF] border border-[#EAE7DF] rounded-2xl px-5 py-4 shadow-[0_1px_4px_rgba(26,25,23,0.03)]">
+          {/* Subtle Top Meta Row */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-3 border-b border-[#F1EFE9] text-xs">
             <div className="flex items-center space-x-2">
-              <span className={`px-2.5 py-0.5 rounded-full font-medium border flex items-center space-x-1.5 ${badgeInfo.color}`}>
-                <Compass className="w-3 h-3" />
-                <span>{badgeInfo.label}</span>
+              <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${badgeInfo.style}`}>
+                {badgeInfo.label}
               </span>
-
               {message.grounding_confidence !== undefined && message.grounding_confidence !== null && (
-                <span className={`px-2 py-0.5 rounded-full font-mono text-[11px] border flex items-center space-x-1 ${
-                  message.grounding_confidence >= 0.70 
-                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                    : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                }`}>
-                  <CheckCircle2 className="w-3 h-3" />
-                  <span>{(message.grounding_confidence * 100).toFixed(0)}% Grounded</span>
+                <span className="text-[11px] text-[#6E6A61]">
+                  {message.grounding_confidence >= 0.7
+                    ? `Verified (${(message.grounding_confidence * 100).toFixed(0)}%)`
+                    : 'Partial match'}
                 </span>
               )}
             </div>
 
-            {/* Trace Inspection Trigger */}
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center space-x-1">
               {message.execution_trace && (
                 <button
+                  type="button"
                   onClick={() => onOpenTrace && onOpenTrace(message)}
-                  className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700 transition-colors"
+                  className="flex items-center space-x-1 px-2 py-1 rounded-md text-[#6E6A61] hover:text-[#1A1917] hover:bg-[#F3F1EC] text-[11px] font-medium transition-colors"
                 >
-                  <Activity className="w-3 h-3 text-sky-400" />
-                  <span>Inspect Trace</span>
+                  <ListTree className="w-3.5 h-3.5" />
+                  <span>Steps</span>
                 </button>
               )}
 
               <button
+                type="button"
                 onClick={toggleSpeak}
-                className={`p-1 rounded-md transition-colors ${
-                  isSpeaking ? 'text-sky-400 bg-sky-500/10' : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                className={`p-1.5 rounded-md transition-colors ${
+                  isSpeaking
+                    ? 'text-[#1A1917] bg-[#EFECE6]'
+                    : 'text-[#8A857B] hover:text-[#1A1917] hover:bg-[#F3F1EC]'
                 }`}
-                title={isSpeaking ? 'Stop speaking' : 'Listen to answer'}
+                title={isSpeaking ? 'Stop reading aloud' : 'Read aloud'}
               >
-                {isSpeaking ? <VolumeX className="w-3.5 h-3.5 text-sky-400 animate-pulse" /> : <Volume2 className="w-3.5 h-3.5" />}
+                {isSpeaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
               </button>
 
               <button
+                type="button"
                 onClick={handleCopy}
-                className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-                title="Copy response"
+                className="p-1.5 rounded-md text-[#8A857B] hover:text-[#1A1917] hover:bg-[#F3F1EC] transition-colors"
+                title="Copy answer"
               >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
               </button>
             </div>
           </div>
 
-          {/* Pronoun Coreference Resolution Notice */}
+          {/* Follow-up Clarification Note */}
           {message.resolved_query && message.original_query && message.resolved_query !== message.original_query && (
-            <div className="mb-3 px-3 py-2 rounded-lg bg-sky-950/40 border border-sky-800/40 text-[11px] text-sky-300 flex items-center space-x-2">
-              <span className="font-semibold uppercase text-sky-400">Resolved Pronoun:</span>
-              <span className="italic">"{message.original_query}"</span>
-              <span>→</span>
-              <span className="font-medium text-white">"{message.resolved_query}"</span>
+            <div className="mb-3 px-3 py-2 rounded-lg bg-[#FAF9F7] border border-[#EAE7DF] text-[12px] text-[#5C5850]">
+              Interpreted follow-up as:{' '}
+              <span className="font-medium text-[#1A1917]">"{message.resolved_query}"</span>
             </div>
           )}
 
-          {/* Markdown / Body Content */}
-          <div className="prose prose-invert max-w-none text-slate-200 text-sm">
+          {/* Response Body */}
+          <div className="text-[14px]">
             {formatContent(message.content)}
             {message.isStreaming && (
-              <span className="inline-block w-1.5 h-4 ml-1 bg-sky-400 animate-pulse rounded-sm align-middle" />
+              <span className="inline-block w-1.5 h-4 ml-1 bg-[#1A1917] animate-pulse rounded-sm align-middle" />
             )}
           </div>
 
-          {/* Structured Provenance Citations */}
+          {/* Grounded Citations */}
           {message.citations && message.citations.length > 0 && (
-            <CitationCard 
-              citations={message.citations} 
+            <CitationCard
+              citations={message.citations}
               groundingConfidence={message.grounding_confidence}
             />
           )}
 
-          {/* Timestamp & Latency Footer */}
-          <div className="mt-3 pt-2 border-t border-slate-800/60 flex items-center justify-between text-[10px] text-slate-500 font-mono">
-            <div className="flex items-center space-x-1">
-              <Clock className="w-2.5 h-2.5" />
-              <span>
-                {message.latency_ms ? `${(message.latency_ms / 1000).toFixed(2)}s generation latency` : 'Realtime'}
-              </span>
-            </div>
+          {/* Clean Footer */}
+          <div className="mt-3 pt-2 border-t border-[#F4F2EC] flex items-center justify-between text-[11px] text-[#9B968B]">
             <span>
-              {message.timestamp ? new Date(message.timestamp).toLocaleTimeString() : ''}
+              {message.latency_ms ? `Answered in ${(message.latency_ms / 1000).toFixed(2)}s` : 'Answered'}
+            </span>
+            <span>
+              {message.timestamp
+                ? new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                : ''}
             </span>
           </div>
         </div>

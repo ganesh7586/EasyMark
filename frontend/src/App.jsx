@@ -8,16 +8,46 @@ import SettingsModal from './components/SettingsModal';
 import UploadModal from './components/UploadModal';
 import AnalyticsModal from './components/AnalyticsModal';
 import { queryAgent, streamAgentQuery, getThreadHistory, deleteThread, getGatewayHealth } from './services/api';
-import { 
-  BookOpen, 
-  Briefcase, 
-  FileCode, 
-  Mail, 
-  ShieldCheck, 
-  Bot, 
+import {
+  BookOpen,
+  Briefcase,
+  FileText,
+  Mail,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  ArrowUpRight,
 } from 'lucide-react';
+
+const STARTER_PROMPTS = [
+  {
+    title: 'HR & Remote Work Policy',
+    subtitle: 'Check working hours, equipment allowance, or leave guidelines',
+    query: 'What are the company policies regarding remote work equipment and core working hours?',
+    icon: BookOpen,
+    accent: 'text-[#4A4740]',
+  },
+  {
+    title: 'Jira Tasks & Blockers',
+    subtitle: 'Inspect open issues, blockers, or project sprint status',
+    query: 'What sprint issues or tasks are currently open in Jira?',
+    icon: Briefcase,
+    accent: 'text-[#2563EB]',
+  },
+  {
+    title: 'Notion Workspace',
+    subtitle: 'Find architecture specs, project docs, or team pages',
+    query: 'Search Notion for Welcome to Notion or recent workspace pages.',
+    icon: FileText,
+    accent: 'text-[#B45309]',
+  },
+  {
+    title: 'Gmail Inbox',
+    subtitle: 'Look up recent emails, approvals, or project notifications',
+    query: 'Search my emails for EasyMark or Notion.',
+    icon: Mail,
+    accent: 'text-[#BE123C]',
+  },
+];
 
 export default function App() {
   const [threads, setThreads] = useState(() => {
@@ -29,13 +59,11 @@ export default function App() {
     }
   });
 
-  const [currentThreadId, setCurrentThreadId] = useState(() => {
-    return `session_${Date.now()}`;
-  });
-
+  const [currentThreadId, setCurrentThreadId] = useState(() => `session_${Date.now()}`);
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [healthStatus, setHealthStatus] = useState('healthy');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [traceModalOpen, setTraceModalOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
@@ -45,12 +73,10 @@ export default function App() {
 
   const messagesEndRef = useRef(null);
 
-  // Auto-scroll to bottom of messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
-  // Persist threads in localStorage
   useEffect(() => {
     try {
       localStorage.setItem('easymark_threads', JSON.stringify(threads));
@@ -59,7 +85,6 @@ export default function App() {
     }
   }, [threads]);
 
-  // Initial gateway health check
   useEffect(() => {
     getGatewayHealth()
       .then((res) => {
@@ -68,12 +93,10 @@ export default function App() {
         }
       })
       .catch(() => {
-        // Express gateway may be offline in dev if not yet started
         setHealthStatus('standby');
       });
   }, []);
 
-  // Switch or start new thread
   const handleNewChat = () => {
     const newId = `session_${Date.now()}`;
     setCurrentThreadId(newId);
@@ -85,7 +108,6 @@ export default function App() {
     setCurrentThreadId(threadId);
     setErrorMessage(null);
     try {
-      // Try fetching checkpointed history from backend
       const res = await getThreadHistory(threadId);
       const historyList = res?.data?.history || res?.history;
       if (res && res.success && Array.isArray(historyList)) {
@@ -97,31 +119,25 @@ export default function App() {
               content: turn.content || turn.query,
               timestamp: turn.timestamp || new Date().toISOString(),
             };
-          } else {
-            return {
-              id: `agent_${i}`,
-              role: 'assistant',
-              content: turn.content || turn.response,
-              citations: turn.citations || [],
-              grounding_confidence: turn.grounding_confidence,
-              routing_decision: turn.routing_decision,
-              resolved_query: turn.resolved_query,
-              original_query: turn.original_query,
-              execution_trace: turn.execution_trace,
-              latency_ms: turn.latency_ms,
-              timestamp: turn.timestamp || new Date().toISOString(),
-            };
           }
+          return {
+            id: `agent_${i}`,
+            role: 'assistant',
+            content: turn.content || turn.response,
+            citations: turn.citations || [],
+            grounding_confidence: turn.grounding_confidence,
+            routing_decision: turn.routing_decision,
+            resolved_query: turn.resolved_query,
+            original_query: turn.original_query,
+            execution_trace: turn.execution_trace,
+            latency_ms: turn.latency_ms,
+            timestamp: turn.timestamp || new Date().toISOString(),
+          };
         });
         setMessages(loadedMessages);
       } else {
-        // If no server history found, check local cache
         const localThread = threads.find((t) => t.id === threadId);
-        if (localThread && localThread.messages) {
-          setMessages(localThread.messages);
-        } else {
-          setMessages([]);
-        }
+        setMessages(localThread?.messages || []);
       }
     } catch (err) {
       console.warn('Could not load remote thread history, checking local', err);
@@ -133,7 +149,7 @@ export default function App() {
   const handleDeleteThread = async (threadId) => {
     try {
       await deleteThread(threadId);
-    } catch (e) {
+    } catch {
       // Ignore network errors on delete
     }
     const updated = threads.filter((t) => t.id !== threadId);
@@ -143,7 +159,6 @@ export default function App() {
     }
   };
 
-  // Send query to LangGraph Agent via Express Gateway (with real-time SSE streaming)
   const handleSendMessage = async (queryText) => {
     if (!queryText.trim() || isLoading) return;
     setErrorMessage(null);
@@ -161,7 +176,7 @@ export default function App() {
       role: 'assistant',
       content: '',
       isStreaming: true,
-      routing_decision: 'evaluating...',
+      routing_decision: 'searching',
       citations: [],
       timestamp: new Date().toISOString(),
     };
@@ -247,9 +262,8 @@ export default function App() {
         },
       });
 
-      // Update thread history in state and localStorage
       setThreads((prev) => {
-        const title = queryText.length > 36 ? `${queryText.substring(0, 36)}...` : queryText;
+        const title = queryText.length > 42 ? `${queryText.substring(0, 42)}…` : queryText;
         const finalAsst = {
           id: asstId,
           role: 'assistant',
@@ -271,18 +285,17 @@ export default function App() {
               ? { ...t, turnsCount: updatedHistory.length, messages: updatedHistory }
               : t
           );
-        } else {
-          return [
-            {
-              id: currentThreadId,
-              title,
-              turnsCount: updatedHistory.length,
-              messages: updatedHistory,
-              createdAt: new Date().toISOString(),
-            },
-            ...prev,
-          ];
         }
+        return [
+          {
+            id: currentThreadId,
+            title,
+            turnsCount: updatedHistory.length,
+            messages: updatedHistory,
+            createdAt: new Date().toISOString(),
+          },
+          ...prev,
+        ];
       });
     } catch (err) {
       console.warn('Streaming notice, falling back to standard queryAgent', err);
@@ -292,7 +305,7 @@ export default function App() {
         const fallbackAsst = {
           id: asstId,
           role: 'assistant',
-          content: payload.answer || payload.response || 'Execution complete.',
+          content: payload.answer || payload.response || 'Done.',
           citations: payload.citations || [],
           grounding_confidence: payload.grounding_score ?? payload.grounding_confidence,
           routing_decision: payload.route || payload.routing_decision,
@@ -309,12 +322,12 @@ export default function App() {
         const errMsg =
           (typeof rawErr === 'object' ? rawErr?.message : rawErr) ||
           innerErr.message ||
-          'Failed to reach agent service';
+          'Failed to reach EasyMark backend';
         setErrorMessage(errMsg);
         const errorReply = {
           id: asstId,
           role: 'assistant',
-          content: `**Error communicating with Agent Gateway**: ${errMsg}\n\nPlease verify that the backend Gateway (Port 5000) and AI Service (Port 8000) are running.`,
+          content: `**Could not reach the backend service**: ${errMsg}\n\nMake sure both the Express gateway (port 5000) and FastAPI service (port 8000) are running.`,
           routing_decision: 'error',
           grounding_confidence: 0,
           timestamp: new Date().toISOString(),
@@ -342,110 +355,86 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-slate-950 text-slate-100 font-sans">
-      {/* Sidebar with Sessions & Sources */}
+    <div className="flex h-screen w-screen overflow-hidden bg-[#FAF9F7] text-[#1A1917] font-sans">
       <Sidebar
         threads={threads}
         currentThreadId={currentThreadId}
         onSelectThread={handleSelectThread}
         onDeleteThread={handleDeleteThread}
+        onOpenDocuments={() => setUploadModalOpen(true)}
+        onOpenSettings={() => setSettingsModalOpen(true)}
+        isOpen={sidebarOpen}
       />
 
-      {/* Main Chat Viewport */}
       <div className="flex flex-col flex-1 h-full min-w-0">
         <Header
           onNewChat={handleNewChat}
           healthStatus={healthStatus}
-          toolsCount={15}
           onOpenSettings={() => setSettingsModalOpen(true)}
           onOpenUpload={() => setUploadModalOpen(true)}
           onOpenAnalytics={() => setAnalyticsModalOpen(true)}
+          onToggleSidebar={() => setSidebarOpen((v) => !v)}
         />
 
         {errorMessage && (
-          <div className="mx-6 mt-3 px-4 py-2.5 rounded-xl bg-rose-950/60 border border-rose-800/60 text-rose-200 text-xs flex items-center justify-between">
+          <div className="mx-6 mt-3 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between max-w-3xl self-center w-full">
             <div className="flex items-center space-x-2">
-              <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0" />
+              <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
               <span>{errorMessage}</span>
             </div>
             <button
               onClick={() => setErrorMessage(null)}
-              className="text-rose-300 hover:text-white text-[11px] font-medium ml-4"
+              className="text-rose-700 hover:text-rose-950 text-[11px] font-medium ml-4"
             >
               Dismiss
             </button>
           </div>
         )}
 
-        {/* Messages Scroll Area */}
-        <div className="flex-1 overflow-y-auto px-6 py-6 space-y-4">
-          <div className="max-w-4xl mx-auto">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-8">
+          <div className="max-w-3xl mx-auto">
             {messages.length === 0 ? (
-              /* Welcome Hero */
-              <div className="py-12 text-center max-w-2xl mx-auto space-y-6">
-                <div className="w-16 h-16 rounded-3xl bg-gradient-to-tr from-sky-600 via-sky-500 to-indigo-600 flex items-center justify-center mx-auto shadow-2xl shadow-sky-500/25">
-                  <Bot className="w-8 h-8 text-white" />
-                </div>
-
-                <div className="space-y-2">
-                  <h2 className="text-2xl font-bold tracking-tight text-white">
-                    EasyMark Enterprise Knowledge Intelligence
+              <div className="py-10 sm:py-16 space-y-8">
+                <div className="space-y-2.5 max-w-xl">
+                  <h2 className="font-editorial text-4xl sm:text-[42px] leading-[1.12] text-[#1A1917] tracking-tight">
+                    What would you like to look up today?
                   </h2>
-                  <p className="text-sm text-slate-400 max-w-lg mx-auto">
-                    Hybrid Question Answering powered by LangGraph StateGraph, MongoDB Vector RAG, and Live Model Context Protocol (MCP) bridges.
+                  <p className="text-[15px] text-[#6E6A61] leading-relaxed">
+                    Ask a question across company policy PDFs, Jira tickets, Notion pages, or your Gmail inbox. Every answer links back to the source it came from.
                   </p>
                 </div>
 
-                {/* Architecture Feature Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left pt-4">
-                  <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 transition-all">
-                    <div className="flex items-center space-x-2.5 mb-1.5">
-                      <BookOpen className="w-4 h-4 text-sky-400" />
-                      <h3 className="font-semibold text-white text-xs">Static Policy RAG</h3>
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-relaxed">
-                      Company handbooks, remote work policies, compliance PDFs with cosine similarity vector retrieval.
-                    </p>
-                  </div>
-
-                  <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 transition-all">
-                    <div className="flex items-center space-x-2.5 mb-1.5">
-                      <Briefcase className="w-4 h-4 text-blue-400" />
-                      <h3 className="font-semibold text-white text-xs">Jira Project Cloud</h3>
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-relaxed">
-                      Real-time blocker tickets, sprint backlogs, release milestones, and active SEV-1 incident queries.
-                    </p>
-                  </div>
-
-                  <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 transition-all">
-                    <div className="flex items-center space-x-2.5 mb-1.5">
-                      <FileCode className="w-4 h-4 text-amber-400" />
-                      <h3 className="font-semibold text-white text-xs">Notion Workspace</h3>
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-relaxed">
-                      Live PRDs, engineering design specs, architecture documents, and weekly sync minutes.
-                    </p>
-                  </div>
-
-                  <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 transition-all">
-                    <div className="flex items-center space-x-2.5 mb-1.5">
-                      <Mail className="w-4 h-4 text-rose-400" />
-                      <h3 className="font-semibold text-white text-xs">Google Workspace</h3>
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-relaxed">
-                      Executive approvals, unread email escalations, leadership updates, and internal communications.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-900/50 border border-slate-800/80 text-xs text-slate-400 flex items-center justify-center space-x-2">
-                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  <span>Stateful Multi-Turn Memory with Pronoun Coreference Resolution</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {STARTER_PROMPTS.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.title}
+                        type="button"
+                        onClick={() => handleSendMessage(item.query)}
+                        disabled={isLoading}
+                        className="group p-4 rounded-xl bg-[#FFFFFF] border border-[#E8E5DE] hover:border-[#C9C4B8] hover:shadow-[0_2px_8px_rgba(26,25,23,0.04)] text-left transition-all flex flex-col justify-between"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between mb-2">
+                            <div className="flex items-center space-x-2">
+                              <Icon className={`w-4 h-4 ${item.accent}`} />
+                              <span className="font-semibold text-[13px] text-[#1A1917]">
+                                {item.title}
+                              </span>
+                            </div>
+                            <ArrowUpRight className="w-3.5 h-3.5 text-[#ABA69B] group-hover:text-[#1A1917] transition-colors" />
+                          </div>
+                          <p className="text-[12px] text-[#6E6A61] leading-relaxed">
+                            {item.subtitle}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ) : (
-              /* Message List */
               messages.map((msg) => (
                 <ChatMessage
                   key={msg.id}
@@ -455,15 +444,14 @@ export default function App() {
               ))
             )}
 
-            {/* Agent Thinking Indicator (shown only before streaming starts) */}
             {isLoading && !messages.some((m) => m.isStreaming) && (
-              <div className="flex items-start space-x-3 mb-6 animate-pulse">
-                <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-sky-600 to-indigo-600 flex items-center justify-center text-white flex-shrink-0 shadow-md">
-                  <Bot className="w-4 h-4" />
+              <div className="flex items-start space-x-3.5 mb-8">
+                <div className="w-7 h-7 rounded-lg bg-[#1A1917] text-[#FAF9F7] flex items-center justify-center text-[11px] font-semibold flex-shrink-0">
+                  EM
                 </div>
-                <div className="p-4 rounded-2xl rounded-tl-sm bg-slate-900 border border-slate-800 text-xs text-slate-300 flex items-center space-x-3">
-                  <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
-                  <span>Evaluating query router, checking memory & searching live knowledge sources...</span>
+                <div className="px-4 py-3 rounded-2xl bg-[#FFFFFF] border border-[#EAE7DF] text-[13px] text-[#5C5850] flex items-center space-x-2.5">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#1A1917]" />
+                  <span>Looking through your documents and connected tools…</span>
                 </div>
               </div>
             )}
@@ -472,11 +460,9 @@ export default function App() {
           </div>
         </div>
 
-        {/* Chat Input Bar */}
         <ChatInput onSendMessage={handleSendMessage} isLoading={isLoading} />
       </div>
 
-      {/* Execution Trace Inspection Modal */}
       {selectedTraceData && (
         <ExecutionTraceModal
           isOpen={traceModalOpen}
@@ -486,20 +472,17 @@ export default function App() {
         />
       )}
 
-      {/* Integrations & Live API Settings Modal */}
       <SettingsModal
         isOpen={settingsModalOpen}
         onClose={() => setSettingsModalOpen(false)}
       />
 
-      {/* Dynamic Document Upload & Real-Time Ingestion Modal */}
       <UploadModal
         isOpen={uploadModalOpen}
         onClose={() => setUploadModalOpen(false)}
         onDocumentUpdated={() => getGatewayHealth().catch(() => {})}
       />
 
-      {/* Enterprise Analytics & Routing Observability Modal */}
       <AnalyticsModal
         isOpen={analyticsModalOpen}
         onClose={() => setAnalyticsModalOpen(false)}
