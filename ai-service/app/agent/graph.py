@@ -269,8 +269,7 @@ def mcp_tools_node(state: AgentState) -> AgentState:
             notion_id = state.extracted_entities.get("notion_ids", [state.query])[0]
             args = {"page_id_or_title": notion_id}
         elif tool_name == "notion_search_pages":
-            import re as _re
-            cleaned = _re.sub(r"^(?:search|find|check|look up|get)\s+(?:in\s+)?notion\s*(?:for|about)?\s*", "", state.query, flags=_re.IGNORECASE).strip()
+            cleaned = re.sub(r"^(?:search|find|check|look up|get)\s+(?:my\s+|in\s+)?notion\s*(?:for|about|regarding)?\s*", "", state.query, flags=re.IGNORECASE).strip()
             args = {"query": cleaned or state.query}
         elif tool_name == "notion_get_meeting_notes":
             args = {"limit": 3}
@@ -280,8 +279,7 @@ def mcp_tools_node(state: AgentState) -> AgentState:
             sev = state.extracted_entities.get("severities", ["SEV-1"])[0]
             args = {"severity": sev}
         elif tool_name == "gmail_search_emails":
-            import re as _re
-            cleaned = _re.sub(r"^(?:search|find|check)\s+(?:my\s+)?(?:gmail|email|inbox)\s*(?:for|about)?\s*", "", state.query, flags=_re.IGNORECASE).strip()
+            cleaned = re.sub(r"^(?:search|find|check|look up|get)\s+(?:my\s+|in\s+)?(?:gmail|emails?|inbox)\s*(?:for|about|matching|regarding)?\s*", "", state.query, flags=re.IGNORECASE).strip()
             args = {"query": cleaned or state.query}
         elif tool_name == "gmail_check_pending_approvals":
             args = {}
