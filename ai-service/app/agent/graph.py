@@ -198,9 +198,15 @@ def mcp_tools_node(state: AgentState) -> AgentState:
         elif tool_name == "jira_get_issue_details":
             issue_key = state.extracted_entities.get("jira_issues", ["ALPHA-101"])[0]
             args = {"issue_key": issue_key}
+        elif tool_name == "jira_search_issues":
+            args = {"query": state.query}
         elif tool_name == "notion_get_page":
-            notion_id = state.extracted_entities.get("notion_ids", ["NOTION-SPEC-01"])[0]
+            notion_id = state.extracted_entities.get("notion_ids", [state.query])[0]
             args = {"page_id_or_title": notion_id}
+        elif tool_name == "notion_search_pages":
+            import re as _re
+            cleaned = _re.sub(r"^(?:search|find|check|look up|get)\s+(?:in\s+)?notion\s*(?:for|about)?\s*", "", state.query, flags=_re.IGNORECASE).strip()
+            args = {"query": cleaned or state.query}
         elif tool_name == "notion_get_meeting_notes":
             args = {"limit": 3}
         elif tool_name == "notion_get_action_items":
@@ -208,6 +214,10 @@ def mcp_tools_node(state: AgentState) -> AgentState:
         elif tool_name == "gmail_get_customer_escalations":
             sev = state.extracted_entities.get("severities", ["SEV-1"])[0]
             args = {"severity": sev}
+        elif tool_name == "gmail_search_emails":
+            import re as _re
+            cleaned = _re.sub(r"^(?:search|find|check)\s+(?:my\s+)?(?:gmail|email|inbox)\s*(?:for|about)?\s*", "", state.query, flags=_re.IGNORECASE).strip()
+            args = {"query": cleaned or state.query}
         elif tool_name == "gmail_check_pending_approvals":
             args = {}
         else:

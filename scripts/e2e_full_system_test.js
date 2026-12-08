@@ -51,7 +51,15 @@ async function runTestSuite() {
     ['-u', '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', '8000'],
     {
       cwd: FASTAPI_DIR,
-      env: { ...process.env, PYTHONPATH: FASTAPI_DIR, PYTHONUNBUFFERED: '1', MONGODB_URI: 'mock' },
+      env: {
+        ...process.env,
+        PYTHONPATH: FASTAPI_DIR,
+        PYTHONUNBUFFERED: '1',
+        MONGODB_URI: 'mock',
+        JIRA_API_TOKEN: '',
+        NOTION_API_KEY: '',
+        GMAIL_REFRESH_TOKEN: '',
+      },
       stdio: 'inherit',
     }
   );

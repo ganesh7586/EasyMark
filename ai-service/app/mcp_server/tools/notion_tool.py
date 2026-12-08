@@ -252,18 +252,54 @@ class NotionClient:
 
         return items
 
-    def _live_get_page(self, page_id: str) -> Dict[str, Any]:
-        url = f"https://api.notion.com/v1/pages/{page_id}"
+    def _live_get_page(self, page_id_or_title: str) -> Dict[str, Any]:
+        import re
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Notion-Version": "2022-06-28",
         }
+        target_id = page_id_or_title.strip()
+        is_uuid = bool(re.match(r"^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$", target_id, re.IGNORECASE))
+
+        if not is_uuid:
+            matches = self._live_search(target_id)
+            if not matches:
+                return {"error": "Not Found", "message": f"No accessible Notion page matched '{page_id_or_title}'."}
+            best = next((m for m in matches if target_id.lower() in m.get("title", "").lower()), matches[0])
+            target_id = best["id"]
+
+        url = f"https://api.notion.com/v1/pages/{target_id}"
         try:
             with httpx.Client(timeout=10.0) as client:
                 resp = client.get(url, headers=headers)
-                if resp.status_code == 200:
-                    return resp.json()
-                return {"error": resp.status_code, "message": resp.text}
+                if resp.status_code != 200:
+                    return {"error": resp.status_code, "message": resp.text}
+
+                page_data = resp.json()
+                title = "Untitled Page"
+                for val in page_data.get("properties", {}).values():
+                    if val.get("type") == "title" and val.get("title"):
+                        title = val["title"][0].get("plain_text", "") or title
+                        break
+
+                # Fetch readable block children content
+                blocks_resp = client.get(f"https://api.notion.com/v1/blocks/{target_id}/children?page_size=50", headers=headers)
+                lines: List[str] = []
+                if blocks_resp.status_code == 200:
+                    for b in blocks_resp.json().get("results", []):
+                        btype = b.get("type", "")
+                        rich = b.get(btype, {}).get("rich_text", [])
+                        txt = "".join(rt.get("plain_text", "") for rt in rich).strip()
+                        if txt:
+                            lines.append(txt)
+
+                return {
+                    "id": page_data.get("id", target_id),
+                    "title": title,
+                    "url": page_data.get("url"),
+                    "last_edited": page_data.get("last_edited_time"),
+                    "content": "\n".join(lines),
+                }
         except Exception as err:
             return {"error": "Live Notion API Connection Failed", "detail": str(err)}
 
