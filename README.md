@@ -38,33 +38,39 @@ company-intelligence-ai/
 ├── docker-compose.yml
 ├── company-docs/               # Static Company Rules PDFs
 ├── scripts/                    # Root Automation & E2E Test Scripts
-│   └── e2e_full_system_test.js # Multi-tier E2E System Verification
+│   ├── deploy_cloud.ps1        # PowerShell GHCR Container Builder
+│   ├── deploy_cloud.sh         # Bash GHCR Container Builder
+│   └── e2e_full_system_test.js # Multi-tier E2E System Verification (25 Probes)
 ├── frontend/                   # React Chat UI (Port 5173)
 ├── backend/                    # Node.js + Express Gateway (Port 5000)
 │   ├── package.json
-│   ├── .env
+│   ├── .env.example
 │   └── src/
 │       ├── config/
 │       ├── controllers/
 │       ├── middleware/
-│       ├── models/
 │       ├── routes/
 │       └── server.js
 └── ai-service/                 # Python + FastAPI + LangGraph (Port 8000)
     ├── requirements.txt
-    ├── .env
+    ├── .env.example
     ├── scripts/
     │   ├── generate_company_reports.py
     │   ├── extract_pdfs.py
     │   ├── test_chunking_embeddings.py
     │   ├── ingest_static_docs.py
+    │   ├── query_policy.py
     │   ├── test_mcp_cli.py
     │   ├── test_jira_tools.py
     │   ├── test_notion_tools.py
     │   ├── test_gmail_tools.py
     │   ├── test_mcp_aggregator.py
     │   ├── test_agent_routing.py             # Day 11 LangGraph Router CLI
-    │   ├── evaluate_hallucinations.py        # 105-Query Static PDF Benchmark Suite
+    │   ├── test_evidence_evaluator.py        # Day 12 Evidence Evaluator CLI
+    │   ├── test_conversation_memory.py       # Day 13 Memory Checkpoints CLI
+    │   ├── benchmark_search_and_chunking.py  # Search & Chunking Matrix Benchmark
+    │   ├── search_chunking_comparison_report.json
+    │   ├── evaluate_hallucinations.py        # 150-Query Static PDF Benchmark Suite
     │   └── hallucination_benchmark_report.json # Benchmark Export Report
     ├── app/
     │   ├── api/
@@ -82,11 +88,11 @@ company-intelligence-ai/
     │   │   ├── embedder.py
     │   │   └── indexer.py
     │   ├── rag/
-    │   │   ├── rag_service.py
-    │   │   └── router.py
+    │   │   └── rag_service.py
     │   ├── agent/                            # LangGraph Multi-Agent Engine
     │   │   ├── state.py                      # Typed AgentState Schema
     │   │   ├── evaluator.py                  # Question Evaluator & Router
+    │   │   ├── validator.py                  # Evidence Evaluator & Citation Validator
     │   │   ├── graph.py                      # StateGraph & Transition Nodes
     │   │   └── orchestrator.py               # Agent Workflow Orchestrator
     │   ├── mcp_server/
@@ -101,6 +107,7 @@ company-intelligence-ai/
     │   │       ├── notion_tool.py
     │   │       └── gmail_tool.py
     │   ├── memory/
+    │   │   └── manager.py
     │   └── main.py
     └── tests/
         ├── test_pdf_extractor.py
@@ -113,7 +120,10 @@ company-intelligence-ai/
         ├── test_notion_mcp.py
         ├── test_gmail_mcp.py
         ├── test_mcp_aggregator.py
-        └── test_agent_routing.py             # Day 11 LangGraph Router Tests
+        ├── test_agent_routing.py             # Day 11 LangGraph Router Tests
+        ├── test_evidence_evaluator.py        # Day 12 Evidence Evaluator Tests
+        ├── test_conversation_memory.py       # Day 13 Memory Checkpoint Tests
+        └── test_telemetry_and_streaming.py   # Telemetry, Citations & Streaming Tests
 ```
 
 ---
@@ -556,15 +566,15 @@ EasyMark has been expanded with enterprise-grade capabilities across real-time d
 - **Render Infrastructure as Code (`render.yaml`):**
   - Fully configured multi-service blueprint deploying `easymark-ai-service` (Python), `easymark-backend` (Node.js Express Gateway), and `easymark-frontend` (Vite static site) with automated health probes and cross-service environment binding.
 - **Railway Configuration (`railway.json`):**
-  - Instant deployment descriptor for containerized multi-container orchestration.
+  - Container build descriptor targeting `ai-service/Dockerfile` with automated `/health` checks.
 - **GitHub Container Registry (GHCR) Release Pipelines:**
   - `scripts/deploy_cloud.sh` (Bash) and `scripts/deploy_cloud.ps1` (PowerShell) for automated container building, tagging, and publishing to `ghcr.io`.
 
 ---
 
-## Complete Multi-Tier Verification Suite (24 / 24 Probes)
+## Complete Multi-Tier Verification Suite (25 / 25 Probes)
 
-The automated end-to-end integration test runner (`scripts/e2e_full_system_test.js`) verifies all 24 architectural pathways across downstream AI engines, gateways, and upstream clients:
+The automated end-to-end integration test runner (`scripts/e2e_full_system_test.js`) verifies all 25 architectural pathways across downstream AI engines, gateways, and upstream clients:
 
 | Probe # | Scope / Endpoint | Target Capability | Result |
 | :---: | :--- | :--- | :---: |
@@ -592,8 +602,9 @@ The automated end-to-end integration test runner (`scripts/e2e_full_system_test.
 | **#22** | `POST /api/webhooks/slack` | Slack Webhook `/easymark` with Block Kit Output | **PASS** |
 | **#23** | `POST /api/webhooks/teams` | Microsoft Teams Webhook with Adaptive Card | **PASS** |
 | **#24** | `DELETE /api/query/threads/:id` | Session Checkpoint Teardown & Memory Purge | **PASS** |
+| **#25** | `GET /api/auth/status` | Gateway Authentication Mode & JWT Introspection | **PASS** |
 
 **Final Verification Summary:**
-- **Pytest Suite:** `161 / 161 passed (100%)` in 28.60s.
-- **E2E Integration Probes:** `24 / 24 passed (100%)` in 4.12s.
+- **Pytest Suite:** `167 / 167 passed (100%)` across all backend & AI modules.
+- **E2E Integration Probes:** `25 / 25 passed (100%)` across FastAPI, Express, MCP, RAG, SSE, Auth & Webhooks.
 - **Frontend Production Build:** Vite v6 bundle compiled cleanly with 0 errors.

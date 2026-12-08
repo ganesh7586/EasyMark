@@ -12,17 +12,13 @@ services:
     envVars:
       - key: PYTHONUNBUFFERED
         value: "1"
-      - key: EMBEDDING_MODEL_NAME
-        value: all-MiniLM-L6-v2
-      - key: HF_HUB_OFFLINE
-        value: "1"
       - key: INTERNAL_API_KEY
         generateValue: true
       - key: GROQ_API_KEY
         sync: false
-      - key: MONGO_URI
+      - key: MONGODB_URI
         sync: false
-      - key: MONGO_DB_NAME
+      - key: MONGODB_DB_NAME
         value: company_intelligence
 
   # EasyMark Express API Gateway: Routing, Security, Streaming & Webhooks

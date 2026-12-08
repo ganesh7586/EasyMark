@@ -10,12 +10,12 @@ import asyncio
 import json
 import sys
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.core.security import verify_internal_key
-from app.mcp_server.models import CallToolResult, ToolDefinition
+from app.mcp_server.models import CallToolResult
 from app.mcp_server.server import MCPServer, get_mcp_server
 
 

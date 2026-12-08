@@ -2,18 +2,17 @@ services:
   # Python + FastAPI + LangGraph StateGraph + Vector RAG + MCP Service
   ai-service:
     build:
-      context: ./ai-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: ai-service/Dockerfile
     container_name: easymark-ai-service
     ports:
       - "8000:8000"
     environment:
       - PORT=8000
       - INTERNAL_API_KEY=${INTERNAL_API_KEY:-company_intel_internal_sec_token_2026_9f8e7d}
-      - MONGO_URI=${MONGO_URI:-mongodb://localhost:27017}
-      - MONGO_DB_NAME=${MONGO_DB_NAME:-company_intelligence}
+      - MONGODB_URI=${MONGODB_URI:-}
+      - MONGODB_DB_NAME=${MONGODB_DB_NAME:-company_intelligence}
       - GROQ_API_KEY=${GROQ_API_KEY:-}
-      - EMBEDDING_MODEL_NAME=all-MiniLM-L6-v2
       - HF_HUB_OFFLINE=1
       - PYTHONUNBUFFERED=1
     healthcheck:

@@ -5,8 +5,17 @@
 
 import axios from 'axios';
 
+function resolveApiBaseUrl() {
+  const configured = import.meta.env.VITE_API_BASE_URL?.trim();
+  if (!configured) return '/api';
+  const withProtocol = /^https?:\/\//i.test(configured) ? configured : `https://${configured}`;
+  return `${withProtocol.replace(/\/+$/, '')}/api`;
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
+
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: API_BASE_URL,
   timeout: 60000,
   headers: {
     'Content-Type': 'application/json',
@@ -29,7 +38,7 @@ export async function streamAgentQuery(
   { onMetadata, onChunk, onCitations, onTrace, onDone, onError } = {}
 ) {
   try {
-    const response = await fetch('/api/query/agent/stream', {
+    const response = await fetch(`${API_BASE_URL}/query/agent/stream`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

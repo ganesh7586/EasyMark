@@ -1,15 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   Send, 
-  Sparkles, 
   Loader2, 
   BookOpen, 
   Briefcase, 
   FileCode, 
   Mail,
   Zap,
-  Mic,
-  MicOff
+  Mic
 } from 'lucide-react';
 
 export default function ChatInput({ onSendMessage, isLoading }) {

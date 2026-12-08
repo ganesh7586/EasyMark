@@ -5,7 +5,6 @@ Allows enterprise tools (Jira, Notion, Gmail) to be registered via clean decorat
 and automatically generates JSON Schema parameter definitions for LLM tool selection.
 """
 
-import asyncio
 from dataclasses import dataclass
 import inspect
 from typing import Any, Callable, Dict, List, Optional, Union, get_type_hints

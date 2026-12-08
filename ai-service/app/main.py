@@ -25,7 +25,6 @@ async def lifespan(app: FastAPI):
 
     # Pre-warm local embedding model to eliminate cold-start latency on client queries
     try:
-        from pathlib import Path
         from app.core.database import get_db
         from app.ingestion.embedder import LocalEmbeddingService
         print("  [Startup] Pre-warming HuggingFace embedding neural network...")
@@ -35,8 +34,9 @@ async def lifespan(app: FastAPI):
         # Ensure static company rules dataset is populated if store is unpopulated
         db = get_db()
         if db.get_total_chunks() == 0:
-            docs_dir = Path(__file__).resolve().parents[2] / "company-docs"
-            if docs_dir.exists():
+            from app.core.config import get_company_docs_dir
+            docs_dir = get_company_docs_dir()
+            if docs_dir is not None:
                 print(f"  [Startup] In-memory store unpopulated. Auto-indexing dataset from: {docs_dir}...")
                 from app.ingestion.indexer import StaticDocIndexer
                 indexer = StaticDocIndexer(db_manager=db)

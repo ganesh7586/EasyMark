@@ -10,12 +10,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy requirements and install dependencies
-COPY requirements.txt .
+COPY ai-service/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Pre-download embedding model weights so runtime works cleanly with HF_HUB_OFFLINE=1
+RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
+
 # Copy application source code and reference docs
-COPY app/ ./app/
-COPY scripts/ ./scripts/
+COPY ai-service/app/ ./app/
+COPY ai-service/scripts/ ./scripts/
 COPY company-docs/ ./company-docs/
 
 # Environment configurations
@@ -26,5 +29,5 @@ ENV HF_HUB_OFFLINE=1
 
 EXPOSE 8000
 
-# Start Uvicorn server
-CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Start Uvicorn server honoring dynamic PORT
+CMD ["sh", "-c", "python -m uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

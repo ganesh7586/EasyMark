@@ -1,14 +1,12 @@
 import React, { useState } from 'react';
 import { 
   FileText, 
-  ExternalLink, 
   Briefcase, 
   FileCode, 
   Mail, 
   CheckCircle2, 
   ChevronDown, 
   ChevronUp,
-  Percent,
   Layers
 } from 'lucide-react';
 
@@ -82,8 +80,11 @@ export default function CitationCard({ citations = [], groundingConfidence = nul
               // Handle string or object citation
               const isObj = typeof cite === 'object' && cite !== null;
               const sourceType = isObj ? (cite.source_type || cite.type || 'policy') : 'policy';
-              const title = isObj ? (cite.document_name || cite.key || cite.title || cite.subject || cite.source || `Citation #${idx + 1}`) : cite;
-              const subtitle = isObj ? (cite.section || cite.status || cite.from || cite.page_id || '') : '';
+              const title = isObj
+                ? (cite.doc_name || cite.document_name || cite.key || cite.title || cite.subject || cite.source || `Citation #${idx + 1}`)
+                : cite;
+              const pageLabel = isObj && cite.page_number !== undefined ? `Page ${cite.page_number}` : '';
+              const subtitle = isObj ? (cite.section || pageLabel || cite.status || cite.from || cite.page_id || '') : '';
               const snippet = isObj ? (cite.snippet || cite.text || cite.content || cite.summary || '') : '';
               const score = isObj && cite.score !== undefined ? cite.score : null;
 

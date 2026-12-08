@@ -6,7 +6,7 @@ HTTP requests with automatic retry, timeout management, and sandbox test fallbac
 """
 
 import re
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 import httpx
 
 from app.core.config import settings

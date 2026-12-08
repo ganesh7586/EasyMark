@@ -7,10 +7,12 @@ const express = require('express');
 const cors = require('cors');
 const config = require('./config/environment');
 const healthRoutes = require('./routes/healthRoutes');
+const authRoutes = require('./routes/authRoutes');
 const queryRoutes = require('./routes/queryRoutes');
 const mcpRoutes = require('./routes/mcpRoutes');
 const documentRoutes = require('./routes/documentRoutes');
 const webhookRoutes = require('./routes/webhookRoutes');
+const { authenticateGatewayRequest } = require('./middleware/authMiddleware');
 const { notFoundHandler, globalErrorHandler } = require('./middleware/errorHandler');
 
 const app = express();
@@ -25,8 +27,14 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+const captureRawBody = (req, _res, buf) => {
+  if (buf && buf.length) {
+    req.rawBody = buf.toString('utf8');
+  }
+};
+
+app.use(express.json({ limit: '10mb', verify: captureRawBody }));
+app.use(express.urlencoded({ extended: true, limit: '10mb', verify: captureRawBody }));
 
 // Simple request logger
 app.use((req, res, next) => {
@@ -60,9 +68,10 @@ app.get('/health', (req, res) => {
 
 // Mount Routes
 app.use('/api/health', healthRoutes);
-app.use('/api/query', queryRoutes);
-app.use('/api/mcp', mcpRoutes);
-app.use('/api/documents', documentRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/api/query', authenticateGatewayRequest, queryRoutes);
+app.use('/api/mcp', authenticateGatewayRequest, mcpRoutes);
+app.use('/api/documents', authenticateGatewayRequest, documentRoutes);
 app.use('/api/webhooks', webhookRoutes);
 
 // Fallthrough 404 & Global Error Handling

@@ -5,7 +5,6 @@ and mathematical grounding confidence scoring across Static RAG and Live MCP too
 """
 
 import json
-from pathlib import Path
 import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -66,7 +65,7 @@ class CitationValidator:
             })
 
         # 2. Extract inline citations from generated text via regex
-        inline_pattern = r"\[([A-Za-z0-9_\-]+\.pdf),\s*[Pp]age\s*(\d+)\]"
+        inline_pattern = r"\[([A-Za-z0-9_\-]+\.(?:pdf|md|txt)),\s*[Pp]age\s*(\d+)\]"
         matches = re.findall(inline_pattern, text_content)
         for doc_name, page_str in matches:
             page_num = int(page_str)

@@ -272,11 +272,88 @@ class GmailClient:
             for a in approvals
         ]
 
+    def _get_access_token(self) -> Optional[str]:
+        """Exchange OAuth2 refresh token for a short-lived Gmail API access token."""
+        try:
+            with httpx.Client(timeout=10.0) as client:
+                resp = client.post(
+                    "https://oauth2.googleapis.com/token",
+                    data={
+                        "client_id": self.client_id,
+                        "client_secret": self.client_secret,
+                        "refresh_token": self.refresh_token,
+                        "grant_type": "refresh_token",
+                    },
+                )
+                if resp.status_code == 200:
+                    return resp.json().get("access_token")
+        except Exception:
+            pass
+        return None
+
     def _live_get_thread(self, thread_id: str) -> Dict[str, Any]:
-        return {"error": "Live Google OAuth2 Not Initialized", "detail": "Configure GMAIL_REFRESH_TOKEN in .env"}
+        token = self._get_access_token()
+        if not token:
+            return {"error": "Live Google OAuth2 Token Exchange Failed", "detail": "Verify Gmail OAuth2 credentials in .env"}
+        try:
+            with httpx.Client(timeout=15.0) as client:
+                resp = client.get(
+                    f"https://gmail.googleapis.com/gmail/v1/users/me/threads/{thread_id}",
+                    headers={"Authorization": f"Bearer {token}"},
+                    params={"format": "metadata", "metadataHeaders": ["Subject", "From", "Date"]},
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    messages = []
+                    subject = "Email Thread"
+                    for msg in data.get("messages", []):
+                        hdrs = {h["name"]: h["value"] for h in msg.get("payload", {}).get("headers", [])}
+                        if "Subject" in hdrs:
+                            subject = hdrs["Subject"]
+                        messages.append({
+                            "from": hdrs.get("From", "Unknown"),
+                            "date": hdrs.get("Date", ""),
+                            "body": msg.get("snippet", ""),
+                        })
+                    return {"id": data.get("id", thread_id), "subject": subject, "messages": messages}
+                return {"error": f"Gmail API Error ({resp.status_code})", "detail": resp.text}
+        except Exception as exc:
+            return {"error": "Gmail API Request Failed", "detail": str(exc)}
 
     def _live_search(self, query: str, max_results: int) -> List[Dict[str, Any]]:
-        return []
+        token = self._get_access_token()
+        if not token:
+            return []
+        try:
+            with httpx.Client(timeout=15.0) as client:
+                resp = client.get(
+                    "https://gmail.googleapis.com/gmail/v1/users/me/messages",
+                    headers={"Authorization": f"Bearer {token}"},
+                    params={"q": query, "maxResults": max_results},
+                )
+                if resp.status_code != 200:
+                    return []
+                results: List[Dict[str, Any]] = []
+                for item in resp.json().get("messages", [])[:max_results]:
+                    msg_id = item.get("id")
+                    m_resp = client.get(
+                        f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{msg_id}",
+                        headers={"Authorization": f"Bearer {token}"},
+                        params={"format": "metadata", "metadataHeaders": ["Subject", "From", "Date"]},
+                    )
+                    if m_resp.status_code == 200:
+                        m_data = m_resp.json()
+                        hdrs = {h["name"]: h["value"] for h in m_data.get("payload", {}).get("headers", [])}
+                        results.append({
+                            "id": m_data.get("threadId", msg_id),
+                            "subject": hdrs.get("Subject", "(No Subject)"),
+                            "sender": hdrs.get("From", "Unknown"),
+                            "date": hdrs.get("Date", ""),
+                            "snippet": m_data.get("snippet", ""),
+                        })
+                return results
+        except Exception:
+            return []
 
 
 # Global client singleton

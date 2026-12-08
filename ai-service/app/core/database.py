@@ -7,17 +7,14 @@ capabilities with automatic fallback.
 """
 
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional
 import numpy as np
 from pymongo import ASCENDING, DESCENDING, MongoClient
 from pymongo.collection import Collection
 from pymongo.database import Database
-from pymongo.errors import ConnectionFailure, OperationFailure, PyMongoError
+from pymongo.errors import OperationFailure, PyMongoError
 
 from app.core.config import settings
-
-if TYPE_CHECKING:
-    from app.ingestion.embedder import EmbeddedChunk
 
 
 class DatabaseManager:
@@ -68,6 +65,7 @@ class DatabaseManager:
         self.fingerprints_col: Collection = self.db.get_collection("document_fingerprints")
         self.chunks_col: Collection = self.db.get_collection("document_chunks")
         self.checkpoints_col: Collection = self.db.get_collection("conversation_checkpoints")
+        self.telemetry_col: Collection = self.db.get_collection("telemetry_events")
 
     def ping(self) -> bool:
         """Verify database connectivity."""
@@ -94,6 +92,8 @@ class DatabaseManager:
             self.checkpoints_col.create_index([("thread_id", ASCENDING)])
             self.checkpoints_col.create_index([("thread_id", ASCENDING), ("turn_index", ASCENDING)])
             self.checkpoints_col.create_index([("created_at", DESCENDING)])
+            self.telemetry_col.create_index([("created_at", DESCENDING)])
+            self.telemetry_col.create_index([("route", ASCENDING)])
         except (OperationFailure, PyMongoError, Exception) as err:
             # Some mock implementations or restricted environments skip index creation
             pass
@@ -380,6 +380,72 @@ class DatabaseManager:
         """
         res = self.checkpoints_col.delete_many({"thread_id": thread_id})
         return res.deleted_count
+
+    # =========================================================================
+    # Runtime Telemetry & Analytics Operations
+    # =========================================================================
+
+    def record_query_telemetry(
+        self,
+        route: str,
+        intent: str,
+        latency_ms: float,
+        grounding_score: float,
+        evidence_valid: bool,
+    ) -> None:
+        """Persist runtime execution telemetry for observability analytics."""
+        try:
+            self.telemetry_col.insert_one({
+                "route": route or "unknown",
+                "intent": intent or "unknown",
+                "latency_ms": float(latency_ms or 0.0),
+                "grounding_score": float(grounding_score or 0.0),
+                "evidence_valid": bool(evidence_valid),
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            })
+        except Exception:
+            pass
+
+    def get_analytics_summary(self) -> Dict[str, Any]:
+        """Compute real-time aggregated query telemetry across stored events."""
+        events = list(self.telemetry_col.find({}, {"_id": 0}))
+        total_queries = len(events)
+        route_counts: Dict[str, int] = {
+            "static_rag": 0,
+            "mcp_tools": 0,
+            "hybrid": 0,
+            "direct_response": 0,
+        }
+
+        if not total_queries:
+            return {
+                "total_queries": 0,
+                "average_latency_ms": 0.0,
+                "p50_latency_ms": 0.0,
+                "average_grounding_score": 0.0,
+                "validated_responses_pct": 100.0,
+                "route_counts": route_counts,
+            }
+
+        latencies = sorted(float(e.get("latency_ms", 0.0)) for e in events)
+        grounding_scores = [float(e.get("grounding_score", 0.0)) for e in events]
+        valid_count = sum(1 for e in events if e.get("evidence_valid", True))
+
+        for ev in events:
+            r = ev.get("route", "unknown")
+            route_counts[r] = route_counts.get(r, 0) + 1
+
+        mid = len(latencies) // 2
+        p50 = latencies[mid] if len(latencies) % 2 == 1 else (latencies[mid - 1] + latencies[mid]) / 2.0
+
+        return {
+            "total_queries": total_queries,
+            "average_latency_ms": round(sum(latencies) / total_queries, 2),
+            "p50_latency_ms": round(p50, 2),
+            "average_grounding_score": round((sum(grounding_scores) / total_queries) * 100, 1),
+            "validated_responses_pct": round((valid_count / total_queries) * 100, 1),
+            "route_counts": route_counts,
+        }
 
 
 _db_manager_instance: Optional[DatabaseManager] = None

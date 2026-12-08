@@ -3,14 +3,9 @@ import {
   X, 
   BarChart3, 
   ShieldCheck, 
-  CheckCircle2, 
-  Activity, 
   Database, 
-  Compass, 
-  Cpu,
-  Layers,
-  Clock,
-  Sparkles
+  Compass,
+  Loader2
 } from 'lucide-react';
 import { getAnalytics } from '../services/api';
 
@@ -35,12 +30,27 @@ export default function AnalyticsModal({ isOpen, onClose }) {
   if (!isOpen) return null;
 
   const vectorStore = data?.vector_store || { total_documents: 3, total_chunks: 24, index_dimension: 384 };
+  const sessionMemory = data?.session_memory || { total_active_checkpoints: 0 };
+  const runtimeMetrics = data?.runtime_metrics || {
+    total_queries: 0,
+    average_latency_ms: 0,
+    p50_latency_ms: 0,
+    average_grounding_score: 0,
+    validated_responses_pct: 100.0,
+    route_counts: {},
+  };
   const benchmarks = data?.benchmarks || {
     hallucination_rate: '0.0%',
     citation_precision: '100.0%',
     adversarial_rejection_rate: '100.0%',
     average_latency_ms: 48.2,
   };
+  const supportedRoutes = data?.supported_routes || [
+    { route: 'static_rag', label: 'Static Company Policy RAG', color: '#38bdf8' },
+    { route: 'mcp_tools', label: 'Live Enterprise MCP Tools', color: '#fbbf24' },
+    { route: 'hybrid', label: 'Hybrid RAG + Live MCP', color: '#c084fc' },
+    { route: 'direct_response', label: 'Direct Synthesis & Greeting', color: '#94a3b8' },
+  ];
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -67,31 +77,43 @@ export default function AnalyticsModal({ isOpen, onClose }) {
 
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-5 text-xs flex-1">
-          
+          {isLoading && (
+            <div className="flex items-center space-x-2 text-sky-400">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Refreshing live telemetry from FastAPI AI engine...</span>
+            </div>
+          )}
+
           {/* Top KPI Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
-              <div className="text-[10px] text-slate-500 uppercase font-semibold">Zero-Hallucination</div>
-              <div className="text-lg font-bold text-emerald-400 mt-0.5">100.0%</div>
-              <div className="text-[10px] text-slate-400 mt-0.5">0 / 150 Inquiries</div>
+              <div className="text-[10px] text-slate-500 uppercase font-semibold">Live Queries</div>
+              <div className="text-lg font-bold text-emerald-400 mt-0.5">{runtimeMetrics.total_queries}</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">Benchmark Hallucination: {benchmarks.hallucination_rate}</div>
             </div>
 
             <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
-              <div className="text-[10px] text-slate-500 uppercase font-semibold">Citation Match</div>
-              <div className="text-lg font-bold text-sky-400 mt-0.5">{benchmarks.citation_precision}</div>
-              <div className="text-[10px] text-slate-400 mt-0.5">Exact Provenance</div>
+              <div className="text-[10px] text-slate-500 uppercase font-semibold">Live Grounding</div>
+              <div className="text-lg font-bold text-sky-400 mt-0.5">
+                {runtimeMetrics.total_queries > 0 ? `${runtimeMetrics.average_grounding_score}%` : benchmarks.citation_precision}
+              </div>
+              <div className="text-[10px] text-slate-400 mt-0.5">{runtimeMetrics.validated_responses_pct}% Validated</div>
             </div>
 
             <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
-              <div className="text-[10px] text-slate-500 uppercase font-semibold">Average Latency</div>
-              <div className="text-lg font-bold text-slate-200 mt-0.5">{benchmarks.average_latency_ms} ms</div>
-              <div className="text-[10px] text-slate-400 mt-0.5">P50: 41.6ms</div>
+              <div className="text-[10px] text-slate-500 uppercase font-semibold">Runtime Latency</div>
+              <div className="text-lg font-bold text-slate-200 mt-0.5">
+                {runtimeMetrics.total_queries > 0 ? `${runtimeMetrics.average_latency_ms} ms` : `${benchmarks.average_latency_ms} ms`}
+              </div>
+              <div className="text-[10px] text-slate-400 mt-0.5">
+                {runtimeMetrics.total_queries > 0 ? `P50: ${runtimeMetrics.p50_latency_ms} ms` : 'Reference Baseline'}
+              </div>
             </div>
 
             <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
               <div className="text-[10px] text-slate-500 uppercase font-semibold">Trap Rejection</div>
-              <div className="text-lg font-bold text-indigo-400 mt-0.5">100.0%</div>
-              <div className="text-[10px] text-slate-400 mt-0.5">35 / 35 Shielded</div>
+              <div className="text-lg font-bold text-indigo-400 mt-0.5">{benchmarks.adversarial_rejection_rate}</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">{sessionMemory.total_active_checkpoints} Saved Checkpoints</div>
             </div>
           </div>
 
@@ -105,7 +127,7 @@ export default function AnalyticsModal({ isOpen, onClose }) {
             <div className="grid grid-cols-3 gap-2 text-xs">
               <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800/80">
                 <div className="text-slate-500 text-[10px]">Indexed Documents</div>
-                <div className="font-semibold text-white mt-0.5">{vectorStore.total_documents} PDFs</div>
+                <div className="font-semibold text-white mt-0.5">{vectorStore.total_documents} Docs</div>
               </div>
               <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800/80">
                 <div className="text-slate-500 text-[10px]">Total Vector Chunks</div>
@@ -122,40 +144,29 @@ export default function AnalyticsModal({ isOpen, onClose }) {
           <div className="space-y-2.5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center space-x-1.5">
               <Compass className="w-3.5 h-3.5 text-sky-400" />
-              <span>LangGraph Query Routing Architecture</span>
+              <span>Query Routing Architecture</span>
             </h3>
 
             <div className="space-y-2">
-              <div className="p-2.5 rounded-xl border border-slate-800 bg-slate-950/40 flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-sky-400" />
-                  <span className="text-slate-200">Static Policy RAG (Cosine Similarity Cutoff = 0.26)</span>
-                </div>
-                <span className="font-mono text-sky-400 font-semibold">100% Accuracy</span>
-              </div>
-
-              <div className="p-2.5 rounded-xl border border-slate-800 bg-slate-950/40 flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-                  <span className="text-slate-200">Live Enterprise MCP Tools (Jira, Notion, Gmail)</span>
-                </div>
-                <span className="font-mono text-amber-400 font-semibold">15 Registered Tools</span>
-              </div>
-
-              <div className="p-2.5 rounded-xl border border-slate-800 bg-slate-950/40 flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-purple-400" />
-                  <span className="text-slate-200">Stateful Memory & Pronoun Coreference Resolution</span>
-                </div>
-                <span className="font-mono text-purple-400 font-semibold">Checkpointed</span>
-              </div>
+              {supportedRoutes.map((item) => {
+                const count = runtimeMetrics.route_counts?.[item.route] ?? 0;
+                return (
+                  <div key={item.route} className="p-2.5 rounded-xl border border-slate-800 bg-slate-950/40 flex items-center justify-between">
+                    <div className="flex items-center space-x-2">
+                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                      <span className="text-slate-200">{item.label}</span>
+                    </div>
+                    <span className="font-mono text-slate-400 text-[11px]">{count} queries • {item.route}</span>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
           {/* Enterprise Guardrails Notice */}
           <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800/80 flex items-center space-x-2.5 text-slate-400">
             <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-            <span>Mathematical Grounding Confidence Gate ($\ge 70\%$) enforces verifiable citation provenance across every response.</span>
+            <span>Mathematical Grounding Confidence Gate (&ge; 70%) enforces verifiable citation provenance across every response.</span>
           </div>
 
         </div>

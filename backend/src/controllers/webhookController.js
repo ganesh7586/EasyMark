@@ -3,8 +3,46 @@
  * Enterprise Bot Adapters for Slack and Microsoft Teams.
  */
 
+const crypto = require('crypto');
 const axios = require('axios');
 const config = require('../config/environment');
+
+function verifySlackSignature(req) {
+  if (!config.slackSigningSecret) return true;
+  const timestamp = req.headers['x-slack-request-timestamp'];
+  const signature = req.headers['x-slack-signature'];
+  if (!timestamp || !signature || !req.rawBody) return false;
+
+  const ageSeconds = Math.abs(Math.floor(Date.now() / 1000) - parseInt(timestamp, 10));
+  if (Number.isNaN(ageSeconds) || ageSeconds > 300) return false;
+
+  const sigBase = `v0:${timestamp}:${req.rawBody}`;
+  const expected = `v0=${crypto
+    .createHmac('sha256', config.slackSigningSecret)
+    .update(sigBase)
+    .digest('hex')}`;
+
+  const sigBuf = Buffer.from(String(signature));
+  const expBuf = Buffer.from(expected);
+  return sigBuf.length === expBuf.length && crypto.timingSafeEqual(sigBuf, expBuf);
+}
+
+function verifyTeamsSignature(req) {
+  if (!config.teamsWebhookSecret) return true;
+  const auth = req.headers.authorization || '';
+  if (!auth.startsWith('HMAC ') || !req.rawBody) return false;
+
+  const provided = auth.slice(5).trim();
+  const keyBuf = Buffer.from(config.teamsWebhookSecret, 'base64');
+  const expected = crypto
+    .createHmac('sha256', keyBuf)
+    .update(req.rawBody)
+    .digest('base64');
+
+  const provBuf = Buffer.from(provided);
+  const expBuf = Buffer.from(expected);
+  return provBuf.length === expBuf.length && crypto.timingSafeEqual(provBuf, expBuf);
+}
 
 /**
  * Helper to query the internal LangGraph AI Service.
@@ -34,6 +72,13 @@ async function queryInternalAgent(queryText, threadId = null, userId = 'bot_user
  */
 async function handleSlackWebhook(req, res, next) {
   try {
+    if (!verifySlackSignature(req)) {
+      return res.status(401).json({
+        success: false,
+        error: { code: 'INVALID_SLACK_SIGNATURE', message: 'Invalid Slack request signature.' },
+      });
+    }
+
     // 1. Slack URL Verification Challenge
     if (req.body && req.body.type === 'url_verification') {
       return res.status(200).json({ challenge: req.body.challenge });
@@ -109,6 +154,13 @@ async function handleSlackWebhook(req, res, next) {
  */
 async function handleTeamsWebhook(req, res, next) {
   try {
+    if (!verifyTeamsSignature(req)) {
+      return res.status(401).json({
+        success: false,
+        error: { code: 'INVALID_TEAMS_SIGNATURE', message: 'Invalid Teams webhook HMAC signature.' },
+      });
+    }
+
     const text = req.body.text || req.body.query || '';
     const cleanText = text.replace(/<at>.*?<\/at>/g, '').trim();
 

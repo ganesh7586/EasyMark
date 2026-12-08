@@ -1,11 +1,8 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { 
   X, 
   Settings, 
   Key, 
-  CheckCircle2, 
-  AlertCircle, 
-  ExternalLink, 
   Briefcase, 
   FileCode, 
   Mail, 

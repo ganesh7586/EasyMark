@@ -129,4 +129,12 @@ def get_settings() -> Settings:
     return Settings()
 
 
+def get_company_docs_dir() -> Optional[Path]:
+    """Locate company-docs directory across local monorepo and container layouts."""
+    for candidate in (BASE_DIR / "company-docs", BASE_DIR.parent / "company-docs"):
+        if candidate.exists() and candidate.is_dir():
+            return candidate
+    return None
+
+
 settings = get_settings()

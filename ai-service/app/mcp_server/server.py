@@ -20,7 +20,6 @@ from app.mcp_server.models import (
     CallToolResult,
     InitializeResult,
     JSONRPCError,
-    JSONRPCRequest,
     JSONRPCResponse,
     ServerCapabilities,
     ServerInfo,

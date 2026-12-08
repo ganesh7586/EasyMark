@@ -76,9 +76,17 @@ class AgentOrchestrator:
         # 4. Invoke LangGraph multi-agent workflow
         final_state = self.graph.invoke(initial_state)
 
-        # 5. Persist State Checkpoint into MongoDB (Day 13)
+        # 5. Persist State Checkpoint into MongoDB (Day 13) & Record Runtime Telemetry
         if thread_id:
             self.memory.record_turn(thread_id, uid, final_state)
+
+        self.memory.db.record_query_telemetry(
+            route=final_state.route or "unknown",
+            intent=final_state.intent or "unknown",
+            latency_ms=final_state.latency_ms,
+            grounding_score=final_state.grounding_score,
+            evidence_valid=final_state.evidence_valid,
+        )
 
         return final_state
 
@@ -91,13 +99,16 @@ class AgentOrchestrator:
         """
         Yields Server-Sent Events (SSE) in real-time:
         - event: metadata
-        - event: chunk
+        - event: chunk (true live token stream for RAG routes when LLM streams)
         - event: citations
         - event: trace
         - event: done
         """
         import json
         import time
+        from app.agent.evaluator import evaluate_query_node
+        from app.agent.validator import evaluate_evidence_node
+        from app.agent.graph import get_rag_service
 
         start_time = time.time()
         clean_query = query.strip()
@@ -108,7 +119,6 @@ class AgentOrchestrator:
         resolved_query = self.memory.resolve_coreferences(clean_query, accumulated_entities, history)
         has_resolution = resolved_query != clean_query
 
-        # 2. Invoke state graph
         initial_state = AgentState(
             query=clean_query,
             resolved_query=resolved_query if has_resolution else None,
@@ -118,28 +128,105 @@ class AgentOrchestrator:
             conversation_history=history,
             accumulated_entities=accumulated_entities,
         )
-        final_state = self.graph.invoke(initial_state)
 
-        # 3. Stream Metadata Event
-        meta = {
-            "query": clean_query,
-            "resolved_query": final_state.resolved_query,
-            "route": final_state.route or "direct_synthesis",
-            "intent": final_state.intent,
-            "confidence": final_state.confidence,
-            "turn_index": final_state.turn_index,
-            "thread_id": thread_id,
-        }
-        yield f"event: metadata\ndata: {json.dumps(meta)}\n\n"
+        # 2. Evaluate routing intent first so metadata emits immediately
+        routed_state = evaluate_query_node(initial_state)
 
-        # 4. Stream Answer Chunks
-        full_answer = final_state.final_answer or ""
-        words = full_answer.split(" ")
-        for i, word in enumerate(words):
-            token = word + (" " if i < len(words) - 1 else "")
-            yield f"event: chunk\ndata: {json.dumps({'token': token})}\n\n"
+        if routed_state.route == "static_rag":
+            meta = {
+                "query": clean_query,
+                "resolved_query": routed_state.resolved_query,
+                "route": routed_state.route,
+                "intent": routed_state.intent,
+                "confidence": routed_state.confidence,
+                "turn_index": routed_state.turn_index,
+                "thread_id": thread_id,
+            }
+            yield f"event: metadata\ndata: {json.dumps(meta)}\n\n"
 
-        # 5. Stream Citations Event
+            # True streaming for Static RAG via vector search + Groq SSE tokens
+            rag_start = time.time()
+            rag_service = get_rag_service()
+            ctx = rag_service.prepare_streaming_context(
+                query_text=routed_state.query,
+                top_k=4,
+                doc_filter=routed_state.doc_filter,
+            )
+
+            answer_parts: List[str] = []
+            if ctx.get("early_answer"):
+                token = ctx["early_answer"]
+                answer_parts.append(token)
+                yield f"event: chunk\ndata: {json.dumps({'token': token})}\n\n"
+            else:
+                for token in rag_service.llm.stream_chat_completion(
+                    messages=ctx["messages"],
+                    temperature=0.1,
+                    max_tokens=800,
+                ):
+                    answer_parts.append(token)
+                    yield f"event: chunk\ndata: {json.dumps({'token': token})}\n\n"
+
+            full_answer = "".join(answer_parts)
+            rag_result = rag_service._build_rag_result(
+                clean_query=routed_state.query,
+                answer_text=full_answer,
+                retrieved_chunks=ctx.get("retrieved_chunks", []),
+                sources_set=ctx.get("sources_set", set()),
+                start_time=rag_start,
+            )
+            routed_state.rag_result = {
+                "answer": rag_result.answer,
+                "citations": rag_result.citations,
+                "sources_used": rag_result.sources_used,
+                "retrieved_chunks_count": rag_result.retrieved_chunks_count,
+                "latency_ms": rag_result.latency_ms,
+                "model": rag_result.model,
+            }
+            routed_state.citations.extend(rag_result.citations)
+            for src in rag_result.sources_used:
+                if src not in routed_state.sources_used:
+                    routed_state.sources_used.append(src)
+            routed_state.log_node_execution(
+                node_name="execute_static_rag",
+                duration_ms=(time.time() - rag_start) * 1000,
+                details={
+                    "retrieved_chunks": rag_result.retrieved_chunks_count,
+                    "citations_found": len(rag_result.citations),
+                    "sources": rag_result.sources_used,
+                    "streamed": True,
+                },
+            )
+            routed_state.final_answer = full_answer
+            final_state = evaluate_evidence_node(routed_state)
+            final_state.log_node_execution(
+                node_name="format_response",
+                duration_ms=0.1,
+                details={"sources_used": final_state.sources_used},
+            )
+            final_state.latency_ms = round((time.time() - start_time) * 1000, 2)
+        else:
+            # MCP tools / hybrid / direct_response via compiled state graph
+            final_state = self.graph.invoke(initial_state)
+
+            meta = {
+                "query": clean_query,
+                "resolved_query": final_state.resolved_query,
+                "route": final_state.route or "direct_synthesis",
+                "intent": final_state.intent,
+                "confidence": final_state.confidence,
+                "turn_index": final_state.turn_index,
+                "thread_id": thread_id,
+            }
+            yield f"event: metadata\ndata: {json.dumps(meta)}\n\n"
+
+            full_answer = final_state.final_answer or ""
+            words = full_answer.split(" ")
+            for i, word in enumerate(words):
+                token = word + (" " if i < len(words) - 1 else "")
+                yield f"event: chunk\ndata: {json.dumps({'token': token})}\n\n"
+
+        # Emit Citations Event
         cite_payload = {
             "citations": final_state.citations,
             "structured_citations": final_state.structured_citations,
@@ -148,18 +235,23 @@ class AgentOrchestrator:
         }
         yield f"event: citations\ndata: {json.dumps(cite_payload)}\n\n"
 
-        # 6. Stream Execution Trace Event
-        trace_payload = {
-            "execution_trace": final_state.execution_trace,
-        }
-        yield f"event: trace\ndata: {json.dumps(trace_payload)}\n\n"
+        # Emit Execution Trace Event
+        yield f"event: trace\ndata: {json.dumps({'execution_trace': final_state.execution_trace})}\n\n"
 
-        # 7. Record checkpoint in MongoDB
+        # Record checkpoint & telemetry in MongoDB
         if thread_id:
             self.memory.record_turn(thread_id, uid, final_state)
 
-        # 8. Stream Done Event
         latency = round((time.time() - start_time) * 1000, 2)
+        self.memory.db.record_query_telemetry(
+            route=final_state.route or "unknown",
+            intent=final_state.intent or "unknown",
+            latency_ms=latency,
+            grounding_score=final_state.grounding_score,
+            evidence_valid=final_state.evidence_valid,
+        )
+
+        # Emit Done Event
         yield f"event: done\ndata: {json.dumps({'latency_ms': latency, 'thread_id': thread_id})}\n\n"
 
     def get_thread_history(self, thread_id: str, limit: int = 20) -> List[Dict[str, Any]]:

@@ -8,11 +8,10 @@ for direct ingestion by Groq / OpenAI LLM function calling and LangGraph nodes.
 
 from dataclasses import dataclass
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from app.mcp_server.models import CallToolResult, ToolDefinition
 from app.mcp_server.registry import ToolRegistry, default_registry
-from app.mcp_server.server import MCPServer, get_mcp_server
 
 
 @dataclass

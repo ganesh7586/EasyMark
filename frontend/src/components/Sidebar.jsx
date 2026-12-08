@@ -1,15 +1,11 @@
 import React from 'react';
-import { 
-  MessageSquare, 
-  Trash2, 
-  FileText, 
-  CheckCircle2, 
-  ExternalLink,
+import {
+  MessageSquare,
+  Trash2,
   BookOpen,
   Briefcase,
   FileCode,
   Mail,
-  Zap,
   Clock
 } from 'lucide-react';
 
@@ -17,9 +13,7 @@ export default function Sidebar({
   threads,
   currentThreadId,
   onSelectThread,
-  onDeleteThread,
-  liveChannels,
-  onQuickPrompt
+  onDeleteThread
 }) {
   return (
     <aside className="w-80 border-r border-slate-800 bg-slate-900/50 flex flex-col h-full overflow-hidden">

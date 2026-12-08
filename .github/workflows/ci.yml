@@ -7,7 +7,7 @@ on:
     branches: [ master, main ]
 
 jobs:
-  # 1. AI Service Python Unit & Integration Tests (161 Pytest Cases)
+  # 1. AI Service Python Unit & Integration Tests (Pytest Suite)
   ai-service-tests:
     name: AI Service Test Suite
     runs-on: ubuntu-latest
@@ -27,7 +27,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run Pytest Regression Suite (161 tests)
+      - name: Run Pytest Regression Suite
         working-directory: ./ai-service
         env:
           PYTHONPATH: .

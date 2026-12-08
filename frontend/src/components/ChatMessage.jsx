@@ -1,10 +1,7 @@
 import React from 'react';
 import { 
   User, 
-  Sparkles, 
-  Layers, 
   CheckCircle2, 
-  AlertCircle, 
   Activity, 
   Clock, 
   Copy, 

@@ -4,8 +4,7 @@ Defines graph nodes, conditional routing edges, and compiled workflow execution.
 """
 
 import time
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
-from pydantic import BaseModel
+from typing import Any, Callable, Dict, Optional, Tuple
 
 from app.agent.state import AgentState
 from app.agent.evaluator import evaluate_query_node
@@ -287,7 +286,6 @@ def format_response_node(state: AgentState) -> AgentState:
 
     elif state.route == "mcp_tools" and state.mcp_results:
         # Format live tool results cleanly
-        import json
         formatted_blocks = []
         for res in state.mcp_results:
             t_name = res.get("tool_name", "tool")
@@ -302,7 +300,6 @@ def format_response_node(state: AgentState) -> AgentState:
 
     elif state.route == "hybrid":
         rag_answer = state.rag_result.get("answer", "") if state.rag_result else ""
-        import json
         mcp_blocks = []
         for res in state.mcp_results:
             t_name = res.get("tool_name", "tool")

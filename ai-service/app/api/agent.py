@@ -4,7 +4,7 @@ Exposes /api/v1/agent/evaluate and /api/v1/agent/query endpoints.
 """
 
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -198,21 +198,22 @@ async def delete_thread(
 
 @router.get(
     "/analytics",
-    summary="Agent workflow metrics, routing breakdown, and compliance analytics",
+    summary="Agent workflow metrics, live runtime telemetry, and compliance analytics",
 )
 async def get_agent_analytics(
     _authenticated: str = Depends(verify_internal_key),
     orchestrator: AgentOrchestrator = Depends(get_agent_orchestrator),
 ):
     """
-    Returns aggregated analytics for query routing, grounding accuracy,
-    and system performance.
+    Returns aggregated live runtime telemetry alongside vector store health
+    and empirical evaluation benchmark baselines.
     """
     from app.core.database import get_db
     db = get_db()
     total_chunks = db.get_total_chunks()
     total_docs = len(db.get_all_fingerprints())
     total_checkpoints = db.checkpoints_col.count_documents({})
+    runtime_metrics = db.get_analytics_summary()
 
     return {
         "status": "operational",
@@ -225,6 +226,7 @@ async def get_agent_analytics(
         "session_memory": {
             "total_active_checkpoints": total_checkpoints,
         },
+        "runtime_metrics": runtime_metrics,
         "benchmarks": {
             "hallucination_rate": "0.0%",
             "citation_precision": "100.0%",
@@ -233,8 +235,8 @@ async def get_agent_analytics(
         },
         "supported_routes": [
             {"route": "static_rag", "label": "Static Company Policy RAG", "color": "#38bdf8"},
-            {"route": "mcp_live", "label": "Live Enterprise MCP Tools", "color": "#fbbf24"},
+            {"route": "mcp_tools", "label": "Live Enterprise MCP Tools", "color": "#fbbf24"},
             {"route": "hybrid", "label": "Hybrid RAG + Live MCP", "color": "#c084fc"},
-            {"route": "direct_llm", "label": "Direct Synthesis & Greeting", "color": "#94a3b8"},
+            {"route": "direct_response", "label": "Direct Synthesis & Greeting", "color": "#94a3b8"},
         ],
     }

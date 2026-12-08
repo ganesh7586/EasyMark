@@ -9,8 +9,6 @@ import UploadModal from './components/UploadModal';
 import AnalyticsModal from './components/AnalyticsModal';
 import { queryAgent, streamAgentQuery, getThreadHistory, deleteThread, getGatewayHealth } from './services/api';
 import { 
-  Sparkles, 
-  Layers, 
   BookOpen, 
   Briefcase, 
   FileCode, 
@@ -307,7 +305,11 @@ export default function App() {
         };
         setMessages([...messagesWithUser, fallbackAsst]);
       } catch (innerErr) {
-        const errMsg = innerErr.response?.data?.error || innerErr.message || 'Failed to reach agent service';
+        const rawErr = innerErr.response?.data?.error;
+        const errMsg =
+          (typeof rawErr === 'object' ? rawErr?.message : rawErr) ||
+          innerErr.message ||
+          'Failed to reach agent service';
         setErrorMessage(errMsg);
         const errorReply = {
           id: asstId,
@@ -352,7 +354,6 @@ export default function App() {
       {/* Main Chat Viewport */}
       <div className="flex flex-col flex-1 h-full min-w-0">
         <Header
-          threadId={currentThreadId}
           onNewChat={handleNewChat}
           healthStatus={healthStatus}
           toolsCount={15}
@@ -360,6 +361,21 @@ export default function App() {
           onOpenUpload={() => setUploadModalOpen(true)}
           onOpenAnalytics={() => setAnalyticsModalOpen(true)}
         />
+
+        {errorMessage && (
+          <div className="mx-6 mt-3 px-4 py-2.5 rounded-xl bg-rose-950/60 border border-rose-800/60 text-rose-200 text-xs flex items-center justify-between">
+            <div className="flex items-center space-x-2">
+              <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+            <button
+              onClick={() => setErrorMessage(null)}
+              className="text-rose-300 hover:text-white text-[11px] font-medium ml-4"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {/* Messages Scroll Area */}
         <div className="flex-1 overflow-y-auto px-6 py-6 space-y-4">
@@ -439,8 +455,8 @@ export default function App() {
               ))
             )}
 
-            {/* Agent Thinking Indicator */}
-            {isLoading && (
+            {/* Agent Thinking Indicator (shown only before streaming starts) */}
+            {isLoading && !messages.some((m) => m.isStreaming) && (
               <div className="flex items-start space-x-3 mb-6 animate-pulse">
                 <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-sky-600 to-indigo-600 flex items-center justify-center text-white flex-shrink-0 shadow-md">
                   <Bot className="w-4 h-4" />

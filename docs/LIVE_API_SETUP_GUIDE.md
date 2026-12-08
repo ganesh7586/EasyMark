@@ -110,4 +110,4 @@ GMAIL_REFRESH_TOKEN="your_google_refresh_token"
    ```powershell
    node scripts/e2e_full_system_test.js
    ```
-   Runs 18 end-to-end integration probes validating downstream FastAPI, upstream Express, MCP tools, and SSE token streaming.
+   Runs 25 end-to-end integration probes validating downstream FastAPI, upstream Express, JWT auth introspection, MCP tools, dynamic ingestion, analytics, Slack/Teams webhooks, and SSE token streaming.

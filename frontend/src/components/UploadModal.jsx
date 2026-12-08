@@ -7,7 +7,6 @@ import {
   CheckCircle2, 
   AlertCircle, 
   Loader2, 
-  Layers,
   Database,
   RefreshCw
 } from 'lucide-react';

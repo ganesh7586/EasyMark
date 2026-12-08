@@ -1,6 +1,6 @@
 /**
  * Complete End-to-End System Integration Test
- * Starts FastAPI AI Service & Express Gateway, executes 24 multi-tier probes, and exits cleanly.
+ * Starts FastAPI AI Service & Express Gateway, executes 25 multi-tier probes, and exits cleanly.
  */
 
 const { spawn } = require('child_process');
@@ -333,7 +333,7 @@ async function runTestSuite() {
       },
     },
     {
-      name: 'Express Enterprise Analytics & Routing Observability (GET /api/query/analytics)',
+      name: 'Express Enterprise Analytics & Live Runtime Telemetry (GET /api/query/analytics)',
       url: `${GATEWAY_URL}/api/query/analytics`,
       method: 'GET',
       headers: {},
@@ -343,8 +343,24 @@ async function runTestSuite() {
           data.success === true &&
           data.data.status === 'operational' &&
           data.data.vector_store != null &&
+          data.data.runtime_metrics != null &&
+          data.data.runtime_metrics.total_queries >= 1 &&
           data.data.benchmarks != null &&
           Array.isArray(data.data.supported_routes)
+        );
+      },
+    },
+    {
+      name: 'Express Gateway Auth Status Introspection (GET /api/auth/status)',
+      url: `${GATEWAY_URL}/api/auth/status`,
+      method: 'GET',
+      headers: {},
+      validate: (data, status) => {
+        return (
+          status === 200 &&
+          data.success === true &&
+          typeof data.data.requireAuth === 'boolean' &&
+          typeof data.data.jwtConfigured === 'boolean'
         );
       },
     },

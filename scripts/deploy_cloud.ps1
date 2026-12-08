@@ -20,9 +20,9 @@ Write-Host " Target Registry: $Registry/$Owner" -ForegroundColor DarkCyan
 Write-Host " Tag:             $ImageTag" -ForegroundColor DarkCyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
-# 1. Build AI Engine
+# 1. Build AI Engine (from repo root context so company-docs/ is included)
 Write-Host "`n[1/3] Building AI Engine ($Registry/$Owner/${ProjectName}-ai:$ImageTag)..." -ForegroundColor Yellow
-docker build -t "$Registry/$Owner/${ProjectName}-ai:$ImageTag" -f ai-service/Dockerfile ai-service
+docker build -t "$Registry/$Owner/${ProjectName}-ai:$ImageTag" -f ai-service/Dockerfile .
 
 # 2. Build Express Gateway
 Write-Host "`n[2/3] Building Express Gateway ($Registry/$Owner/${ProjectName}-backend:$ImageTag)..." -ForegroundColor Yellow

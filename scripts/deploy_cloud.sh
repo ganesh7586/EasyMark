@@ -17,11 +17,11 @@ echo " Target Registry: ${REGISTRY}/${OWNER}"
 echo " Tag:             ${IMAGE_TAG}"
 echo "=========================================================="
 
-# 1. Build and tag AI Service
+# 1. Build and tag AI Service (from repo root context so company-docs/ is included)
 echo "[1/3] Building AI Engine (${REGISTRY}/${OWNER}/${PROJECT_NAME}-ai:${IMAGE_TAG})..."
 docker build \
   -t "${REGISTRY}/${OWNER}/${PROJECT_NAME}-ai:${IMAGE_TAG}" \
-  -f ai-service/Dockerfile ai-service
+  -f ai-service/Dockerfile .
 
 # 2. Build and tag Express Gateway
 echo "[2/3] Building Express Gateway (${REGISTRY}/${OWNER}/${PROJECT_NAME}-backend:${IMAGE_TAG})..."

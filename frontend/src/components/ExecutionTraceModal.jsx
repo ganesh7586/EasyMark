@@ -4,10 +4,6 @@ import {
   Activity, 
   Clock, 
   GitBranch, 
-  ShieldCheck, 
-  CheckCircle2, 
-  AlertTriangle,
-  ArrowRight,
   Code
 } from 'lucide-react';
 
