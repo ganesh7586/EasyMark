@@ -21,6 +21,12 @@ class AgentState(BaseModel):
     )
     thread_id: Optional[str] = Field(default=None, description="Conversation session or thread ID")
     user_id: Optional[str] = Field(default="employee_default", description="Identifier for querying user")
+    org_id: str = Field(default="default_org", description="Verified organization tenant ID")
+    company_email: Optional[str] = Field(default=None, description="Connected company primary or mailbox email")
+    permitted_actions: List[str] = Field(
+        default_factory=lambda: ["actions.send_email", "actions.write_jira", "actions.write_notion"],
+        description="Write permissions granted to the active user session",
+    )
     turn_index: int = Field(default=1, description="Sequential 1-based turn index within this thread session")
     conversation_history: List[Dict[str, Any]] = Field(
         default_factory=list,
@@ -63,6 +69,12 @@ class AgentState(BaseModel):
     mcp_results: List[Dict[str, Any]] = Field(
         default_factory=list,
         description="Results collected from executed MCP tools (Jira, Notion, Gmail)",
+    )
+
+    # --- Proposed Action (Two-Phase Confirmation) ---
+    proposed_action: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Drafted write action (e.g. gmail_send_email) awaiting explicit user confirmation",
     )
 
     # --- Final Output & Observability ---

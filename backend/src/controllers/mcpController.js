@@ -5,6 +5,7 @@
 
 const axios = require('axios');
 const config = require('../config/environment');
+const { buildAiHeaders } = require('../config/internalHeaders');
 
 /**
  * List all available MCP tools and their schemas.
@@ -12,9 +13,7 @@ const config = require('../config/environment');
 async function listTools(req, res, next) {
   try {
     const response = await axios.get(`${config.aiServiceUrl}/api/v1/mcp/tools`, {
-      headers: {
-        'x-internal-key': config.internalApiKey,
-      },
+      headers: buildAiHeaders(req),
       timeout: 5000,
     });
 
@@ -36,9 +35,7 @@ async function listTools(req, res, next) {
 async function getSchema(req, res, next) {
   try {
     const response = await axios.get(`${config.aiServiceUrl}/api/v1/mcp/schema`, {
-      headers: {
-        'x-internal-key': config.internalApiKey,
-      },
+      headers: buildAiHeaders(req),
       timeout: 5000,
     });
 
@@ -60,9 +57,7 @@ async function getSchema(req, res, next) {
 async function getCategories(req, res, next) {
   try {
     const response = await axios.get(`${config.aiServiceUrl}/api/v1/mcp/categories`, {
-      headers: {
-        'x-internal-key': config.internalApiKey,
-      },
+      headers: buildAiHeaders(req),
       timeout: 5000,
     });
 
@@ -98,10 +93,7 @@ async function callTool(req, res, next) {
         arguments: toolArgs || {},
       },
       {
-        headers: {
-          'x-internal-key': config.internalApiKey,
-          'Content-Type': 'application/json',
-        },
+        headers: buildAiHeaders(req, { 'Content-Type': 'application/json' }),
         timeout: 10000,
       }
     );

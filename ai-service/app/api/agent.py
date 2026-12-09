@@ -4,12 +4,13 @@ Exposes /api/v1/agent/evaluate and /api/v1/agent/query endpoints.
 """
 
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.agent.orchestrator import get_agent_orchestrator, AgentOrchestrator
-from app.core.security import verify_internal_key
+from app.core.security import TenantContext, verify_internal_key, verify_tenant_context
+from app.mcp_server.tools.org_context import org_runtime_scope
 
 router = APIRouter(prefix="/api/v1/agent", tags=["Agent Orchestrator"])
 
@@ -47,6 +48,7 @@ class AgentQueryResponse(BaseModel):
     sources_used: List[str]
     execution_trace: List[Dict[str, Any]]
     latency_ms: float
+    proposed_action: Optional[Dict[str, Any]] = None
 
 
 class ThreadHistoryResponse(BaseModel):
@@ -95,17 +97,36 @@ async def evaluate_query(
 )
 async def execute_agent_query(
     payload: AgentQueryRequest,
-    _authenticated: str = Depends(verify_internal_key),
+    tenant: TenantContext = Depends(verify_tenant_context),
     orchestrator: AgentOrchestrator = Depends(get_agent_orchestrator),
+    _authenticated: Optional[str] = Header(default=None, include_in_schema=False),
 ):
     """
     Executes the full LangGraph state machine workflow for an incoming employee question.
     """
-    state = orchestrator.process_query(
-        query=payload.query,
-        thread_id=payload.thread_id,
-        user_id=payload.user_id,
+    if not isinstance(tenant, TenantContext):
+        tenant = TenantContext(is_authenticated_context=False, strict_org_mode=False)
+    effective_uid = tenant.user_id if tenant.is_authenticated_context else (payload.user_id or "employee_default")
+    permitted_actions = (
+        [p for p in tenant.permissions if p.startswith("actions.")]
+        if tenant.is_authenticated_context
+        else None
     )
+
+    with org_runtime_scope(
+        org_id=tenant.org_id,
+        credentials=tenant.org_credentials,
+        company_email=tenant.company_email,
+        strict_org_mode=tenant.strict_org_mode,
+    ):
+        state = orchestrator.process_query(
+            query=payload.query,
+            thread_id=payload.thread_id,
+            user_id=effective_uid,
+            org_id=tenant.org_id,
+            company_email=tenant.company_email,
+            permitted_actions=permitted_actions,
+        )
 
     return AgentQueryResponse(
         query=state.query,
@@ -123,6 +144,7 @@ async def execute_agent_query(
         sources_used=state.sources_used,
         execution_trace=state.execution_trace,
         latency_ms=state.latency_ms,
+        proposed_action=state.proposed_action,
     )
 
 
@@ -132,17 +154,28 @@ async def execute_agent_query(
 )
 async def execute_agent_stream(
     payload: AgentQueryRequest,
-    _authenticated: str = Depends(verify_internal_key),
+    tenant: TenantContext = Depends(verify_tenant_context),
     orchestrator: AgentOrchestrator = Depends(get_agent_orchestrator),
 ):
     """
     Executes LangGraph agent workflow and streams tokens and provenance events in real-time.
     """
+    effective_uid = tenant.user_id if tenant.is_authenticated_context else (payload.user_id or "employee_default")
+    permitted_actions = (
+        [p for p in tenant.permissions if p.startswith("actions.")]
+        if tenant.is_authenticated_context
+        else None
+    )
     return StreamingResponse(
         orchestrator.stream_query(
             query=payload.query,
             thread_id=payload.thread_id,
-            user_id=payload.user_id,
+            user_id=effective_uid,
+            org_id=tenant.org_id,
+            company_email=tenant.company_email,
+            permitted_actions=permitted_actions,
+            org_credentials=tenant.org_credentials,
+            strict_org_mode=tenant.strict_org_mode,
         ),
         media_type="text/event-stream",
         headers={

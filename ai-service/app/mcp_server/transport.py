@@ -10,13 +10,14 @@ import asyncio
 import json
 import sys
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Header, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.core.security import verify_internal_key
+from app.core.security import TenantContext, verify_internal_key, verify_tenant_context
 from app.mcp_server.models import CallToolResult
 from app.mcp_server.server import MCPServer, get_mcp_server
+from app.mcp_server.tools.org_context import org_runtime_scope
 
 
 class StdioTransport:
@@ -136,12 +137,21 @@ def create_mcp_router(server: Optional[MCPServer] = None) -> APIRouter:
     )
     async def call_tool_direct(
         payload: DirectToolCallRequest,
-        _auth: str = Depends(verify_internal_key),
+        tenant: TenantContext = Depends(verify_tenant_context),
+        _auth: Optional[str] = Header(default=None, include_in_schema=False),
     ):
-        result = await mcp_server.registry.execute_tool(
-            name=payload.name,
-            arguments=payload.arguments,
-        )
+        if not isinstance(tenant, TenantContext):
+            tenant = TenantContext(is_authenticated_context=False, strict_org_mode=False)
+        with org_runtime_scope(
+            org_id=tenant.org_id,
+            credentials=tenant.org_credentials,
+            company_email=tenant.company_email,
+            strict_org_mode=tenant.strict_org_mode,
+        ):
+            result = await mcp_server.registry.execute_tool(
+                name=payload.name,
+                arguments=payload.arguments,
+            )
         return result
 
     @router.get(

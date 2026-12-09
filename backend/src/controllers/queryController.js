@@ -4,7 +4,28 @@
  */
 
 const axios = require('axios');
+const { Transform } = require('stream');
 const config = require('../config/environment');
+const dataStore = require('../config/dataStore');
+const { buildAiHeaders } = require('../config/internalHeaders');
+
+async function persistProposedAction(req, threadId, proposedAction) {
+  if (!proposedAction || !req.user?.authenticated) return proposedAction;
+  try {
+    const saved = await dataStore.createPendingAction({
+      orgId: req.user.orgId,
+      userId: req.user.userId,
+      threadId: threadId || null,
+      toolName: proposedAction.tool_name,
+      requiredPermission: proposedAction.required_permission || 'actions.send_email',
+      title: proposedAction.title || 'Workspace Action',
+      arguments: proposedAction.arguments || {},
+    });
+    return { ...proposedAction, actionId: saved.id };
+  } catch {
+    return proposedAction;
+  }
+}
 
 /**
  * POST /api/query
@@ -30,12 +51,8 @@ async function handlePolicyQuery(req, res, next) {
       doc_filter: doc_filter ? String(doc_filter).trim() : null,
     };
 
-    // Forward to Python AI Service with internal security key
     const response = await axios.post(`${config.aiServiceUrl}/api/v1/rag/query`, payload, {
-      headers: {
-        'x-internal-key': config.internalApiKey,
-        'Content-Type': 'application/json',
-      },
+      headers: buildAiHeaders(req, { 'Content-Type': 'application/json' }),
       timeout: 60000, // 60-second budget for LLM inference & neural embedding
     });
 
@@ -86,23 +103,33 @@ async function handleAgentQuery(req, res, next) {
       });
     }
 
+    const effectiveUserId = req.user?.authenticated
+      ? req.user.userId
+      : user_id ? String(user_id).trim() : 'employee_default';
+
     const payload = {
       query: query.trim(),
       thread_id: thread_id ? String(thread_id).trim() : null,
-      user_id: user_id ? String(user_id).trim() : 'employee_default',
+      user_id: effectiveUserId,
     };
 
     const response = await axios.post(`${config.aiServiceUrl}/api/v1/agent/query`, payload, {
-      headers: {
-        'x-internal-key': config.internalApiKey,
-        'Content-Type': 'application/json',
-      },
+      headers: buildAiHeaders(req, { 'Content-Type': 'application/json' }),
       timeout: 60000,
     });
 
+    const responseData = response.data;
+    if (responseData?.proposed_action) {
+      responseData.proposed_action = await persistProposedAction(
+        req,
+        payload.thread_id,
+        responseData.proposed_action
+      );
+    }
+
     return res.status(200).json({
       success: true,
-      data: response.data,
+      data: responseData,
     });
   } catch (error) {
     if (error.response) {
@@ -151,10 +178,7 @@ async function handleAgentEvaluate(req, res, next) {
       `${config.aiServiceUrl}/api/v1/agent/evaluate`,
       { query: query.trim() },
       {
-        headers: {
-          'x-internal-key': config.internalApiKey,
-          'Content-Type': 'application/json',
-        },
+        headers: buildAiHeaders(req, { 'Content-Type': 'application/json' }),
         timeout: 5000,
       }
     );
@@ -200,9 +224,7 @@ async function handleGetThreadHistory(req, res, next) {
     const response = await axios.get(
       `${config.aiServiceUrl}/api/v1/agent/threads/${encodeURIComponent(thread_id)}/history?limit=${limit}`,
       {
-        headers: {
-          'x-internal-key': config.internalApiKey,
-        },
+        headers: buildAiHeaders(req),
         timeout: 10000,
       }
     );
@@ -247,9 +269,7 @@ async function handleDeleteThread(req, res, next) {
     const response = await axios.delete(
       `${config.aiServiceUrl}/api/v1/agent/threads/${encodeURIComponent(thread_id)}`,
       {
-        headers: {
-          'x-internal-key': config.internalApiKey,
-        },
+        headers: buildAiHeaders(req),
         timeout: 10000,
       }
     );
@@ -301,17 +321,18 @@ async function handleAgentStreamQuery(req, res, next) {
       });
     }
 
+    const effectiveUserId = req.user?.authenticated
+      ? req.user.userId
+      : user_id ? String(user_id).trim() : 'employee_default';
+
     const payload = {
       query: query.trim(),
       thread_id: thread_id ? String(thread_id).trim() : null,
-      user_id: user_id ? String(user_id).trim() : 'employee_default',
+      user_id: effectiveUserId,
     };
 
     const downstream = await axios.post(`${config.aiServiceUrl}/api/v1/agent/stream`, payload, {
-      headers: {
-        'x-internal-key': config.internalApiKey,
-        'Content-Type': 'application/json',
-      },
+      headers: buildAiHeaders(req, { 'Content-Type': 'application/json' }),
       responseType: 'stream',
       timeout: 60000,
     });
@@ -321,7 +342,44 @@ async function handleAgentStreamQuery(req, res, next) {
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
 
-    downstream.data.pipe(res);
+    let sseBuffer = '';
+    const actionInterceptor = new Transform({
+      async transform(chunk, _encoding, callback) {
+        try {
+          sseBuffer += chunk.toString('utf8');
+          const parts = sseBuffer.split('\n\n');
+          sseBuffer = parts.pop();
+
+          for (const block of parts) {
+            if (block.startsWith('event: action\n')) {
+              const dataLine = block.split('\n').find((l) => l.startsWith('data: '));
+              if (dataLine) {
+                try {
+                  const parsed = JSON.parse(dataLine.slice(6));
+                  const enriched = await persistProposedAction(req, payload.thread_id, parsed);
+                  this.push(`event: action\ndata: ${JSON.stringify(enriched)}\n\n`);
+                  continue;
+                } catch {
+                  // Fall through to raw push
+                }
+              }
+            }
+            this.push(`${block}\n\n`);
+          }
+          callback();
+        } catch (err) {
+          callback(err);
+        }
+      },
+      flush(callback) {
+        if (sseBuffer.trim()) {
+          this.push(sseBuffer);
+        }
+        callback();
+      },
+    });
+
+    downstream.data.pipe(actionInterceptor).pipe(res);
 
     downstream.data.on('error', (err) => {
       console.error('[Stream Error]', err);
@@ -363,7 +421,7 @@ async function handleAgentStreamQuery(req, res, next) {
 async function handleGetAnalytics(req, res, next) {
   try {
     const response = await axios.get(`${config.aiServiceUrl}/api/v1/agent/analytics`, {
-      headers: { 'x-internal-key': config.internalApiKey },
+      headers: buildAiHeaders(req),
       timeout: 10000,
     });
     return res.status(200).json({

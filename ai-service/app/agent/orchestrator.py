@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 from app.agent.state import AgentState
 from app.agent.evaluator import QuestionEvaluator, RoutingDecision
 from app.agent.graph import build_company_intelligence_graph, CompiledStateGraph
+from app.mcp_server.tools.org_context import org_runtime_scope
 from app.memory.manager import MemoryManager, get_memory_manager
 
 
@@ -39,6 +40,9 @@ class AgentOrchestrator:
         query: str,
         thread_id: Optional[str] = None,
         user_id: Optional[str] = "employee_default",
+        org_id: str = "default_org",
+        company_email: Optional[str] = None,
+        permitted_actions: Optional[List[str]] = None,
     ) -> AgentState:
         """
         Executes the full LangGraph state machine for a user query with multi-turn
@@ -68,6 +72,13 @@ class AgentOrchestrator:
             resolved_query=resolved_query if has_resolution else None,
             thread_id=thread_id,
             user_id=uid,
+            org_id=org_id,
+            company_email=company_email,
+            permitted_actions=(
+                permitted_actions
+                if permitted_actions is not None
+                else ["actions.send_email", "actions.write_jira", "actions.write_notion"]
+            ),
             turn_index=turn_index,
             conversation_history=history,
             accumulated_entities=accumulated_entities,
@@ -95,6 +106,11 @@ class AgentOrchestrator:
         query: str,
         thread_id: Optional[str] = None,
         user_id: Optional[str] = "employee_default",
+        org_id: str = "default_org",
+        company_email: Optional[str] = None,
+        permitted_actions: Optional[List[str]] = None,
+        org_credentials: Optional[Dict[str, Any]] = None,
+        strict_org_mode: bool = False,
     ):
         """
         Yields Server-Sent Events (SSE) in real-time:
@@ -124,6 +140,13 @@ class AgentOrchestrator:
             resolved_query=resolved_query if has_resolution else None,
             thread_id=thread_id,
             user_id=uid,
+            org_id=org_id,
+            company_email=company_email,
+            permitted_actions=(
+                permitted_actions
+                if permitted_actions is not None
+                else ["actions.send_email", "actions.write_jira", "actions.write_notion"]
+            ),
             turn_index=turn_index,
             conversation_history=history,
             accumulated_entities=accumulated_entities,
@@ -206,8 +229,14 @@ class AgentOrchestrator:
             )
             final_state.latency_ms = round((time.time() - start_time) * 1000, 2)
         else:
-            # MCP tools / hybrid / direct_response via compiled state graph
-            final_state = self.graph.invoke(initial_state)
+            # MCP tools / hybrid / action_proposal / direct_response via compiled state graph
+            with org_runtime_scope(
+                org_id=org_id,
+                credentials=org_credentials,
+                company_email=company_email,
+                strict_org_mode=strict_org_mode,
+            ):
+                final_state = self.graph.invoke(initial_state)
 
             meta = {
                 "query": clean_query,
@@ -234,6 +263,10 @@ class AgentOrchestrator:
             "evidence_valid": final_state.evidence_valid,
         }
         yield f"event: citations\ndata: {json.dumps(cite_payload)}\n\n"
+
+        # Emit Proposed Action Event (if a confirmed write action draft was created)
+        if final_state.proposed_action:
+            yield f"event: action\ndata: {json.dumps(final_state.proposed_action)}\n\n"
 
         # Emit Execution Trace Event
         yield f"event: trace\ndata: {json.dumps({'execution_trace': final_state.execution_trace})}\n\n"

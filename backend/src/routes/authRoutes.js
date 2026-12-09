@@ -4,44 +4,23 @@
 
 const express = require('express');
 const router = express.Router();
-const config = require('../config/environment');
-const { createJwt } = require('../middleware/authMiddleware');
+const { optionalAuth } = require('../middleware/authMiddleware');
+const {
+  getAuthStatus,
+  issueToken,
+  registerOrganization,
+  login,
+  logout,
+  getCurrentSession,
+  acceptInvite,
+} = require('../controllers/authController');
 
-// GET /api/auth/status - Inspect gateway auth configuration
-router.get('/status', (req, res) => {
-  res.status(200).json({
-    success: true,
-    data: {
-      requireAuth: config.requireAuth,
-      jwtConfigured: Boolean(config.jwtSecret),
-    },
-  });
-});
-
-// POST /api/auth/token - Issue signed HS256 JWT when JWT_SECRET is configured
-router.post('/token', (req, res) => {
-  if (!config.jwtSecret) {
-    return res.status(503).json({
-      success: false,
-      error: {
-        code: 'JWT_NOT_CONFIGURED',
-        message: 'Set JWT_SECRET in backend environment to mint session tokens.',
-      },
-    });
-  }
-
-  const userId = String(req.body?.user_id || 'employee_default').trim();
-  const role = String(req.body?.role || 'employee').trim();
-  const token = createJwt({ sub: userId, role }, config.jwtSecret, 3600);
-
-  return res.status(200).json({
-    success: true,
-    data: {
-      access_token: token,
-      token_type: 'Bearer',
-      expires_in: 3600,
-    },
-  });
-});
+router.get('/status', getAuthStatus);
+router.post('/token', issueToken);
+router.post('/register-org', registerOrganization);
+router.post('/login', login);
+router.post('/logout', logout);
+router.get('/me', optionalAuth, getCurrentSession);
+router.post('/accept-invite', acceptInvite);
 
 module.exports = router;

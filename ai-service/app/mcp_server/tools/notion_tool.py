@@ -13,6 +13,7 @@ import httpx
 
 from app.core.config import settings
 from app.mcp_server.registry import mcp_tool
+from app.mcp_server.tools.org_context import get_org_runtime_context
 
 # High-fidelity realistic enterprise documentation dataset for Project Alpha
 PROJECT_ALPHA_NOTION_PAGES: List[Dict[str, Any]] = [
@@ -130,14 +131,20 @@ class NotionClient:
         self,
         api_key: Optional[str] = None,
         database_id: Optional[str] = None,
+        force_disconnected: bool = False,
     ):
-        self.api_key = api_key or settings.NOTION_API_KEY
-        self.database_id = database_id or settings.NOTION_DATABASE_ID
+        self.force_disconnected = force_disconnected
+        if force_disconnected:
+            self.api_key = None
+            self.database_id = None
+        else:
+            self.api_key = api_key or settings.NOTION_API_KEY
+            self.database_id = database_id or settings.NOTION_DATABASE_ID
 
     @property
     def is_live(self) -> bool:
         """Returns True if live Notion API credentials are configured."""
-        return bool(self.api_key)
+        return bool(not self.force_disconnected and self.api_key)
 
     def get_page(self, page_id_or_title: str) -> Dict[str, Any]:
         """
@@ -150,6 +157,9 @@ class NotionClient:
             Page dictionary or error dict if not found.
         """
         clean_target = page_id_or_title.strip().lower()
+
+        if self.force_disconnected:
+            return {"error": "INTEGRATION_NOT_CONNECTED", "message": "Company Notion workspace is not connected."}
 
         if self.is_live:
             return self._live_get_page(page_id_or_title)
@@ -174,6 +184,9 @@ class NotionClient:
             List of matching page summaries.
         """
         clean_q = query.strip().lower()
+
+        if self.force_disconnected:
+            return []
 
         if self.is_live:
             return self._live_search(query)
@@ -338,7 +351,17 @@ _notion_client: Optional[NotionClient] = None
 
 
 def get_notion_client() -> NotionClient:
-    """Singleton accessor for NotionClient."""
+    """Resolve NotionClient scoped to active organization context if present."""
+    ctx = get_org_runtime_context()
+    if ctx is not None and ctx.get("strict_org_mode"):
+        notion_cfg = (ctx.get("credentials") or {}).get("notion")
+        if notion_cfg and notion_cfg.get("api_key"):
+            return NotionClient(
+                api_key=notion_cfg.get("api_key"),
+                database_id=notion_cfg.get("database_id"),
+            )
+        return NotionClient(force_disconnected=True)
+
     global _notion_client
     if _notion_client is None:
         _notion_client = NotionClient()

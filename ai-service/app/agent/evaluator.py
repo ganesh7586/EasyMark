@@ -95,6 +95,10 @@ class QuestionEvaluator:
             if clean_jira:
                 entities["jira_issues"] = clean_jira
 
+        # 3b. Email addresses mentioned in prompt (e.g., recipients for work update mails)
+        email_matches = re.findall(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b", query)
+        if email_matches:
+            entities["recipient_emails"] = email_matches
         # 3. Severity Levels
         sev_matches = re.findall(self.SEVERITY_PATTERN, query, re.IGNORECASE)
         if sev_matches:
@@ -193,6 +197,26 @@ class QuestionEvaluator:
         if re.search(r"\b(?:gmail|emails?|mails?|inbox|thread)\b", q_lower):
             if not any(t.startswith("gmail") for t in target_tools):
                 target_tools.append("gmail_search_emails")
+
+        # 4b. Work Action Intent: Sending Email via Company Gmail
+        is_send_email_action = bool(
+            re.search(
+                r"\b(?:send|compose|draft|write)\b.*\b(?:e?mails?|mails?|update\s+mail)\b"
+                r"|\bemail\b\s+(?:to|the|my|company|team|manager|hr|engineering)\b",
+                q_lower,
+            )
+        )
+        if is_send_email_action:
+            supporting_tools = [t for t in target_tools if not t.startswith("gmail")]
+            return RoutingDecision(
+                intent="action_send_email",
+                route="action_proposal",
+                confidence=0.95,
+                reasoning="User requested sending an email through the connected company mailbox; drafting a reviewable action proposal.",
+                extracted_entities=entities,
+                target_tools=supporting_tools,
+                doc_filter=entities.get("likely_doc"),
+            )
 
         # 5. Hybrid Check: Correlating Static Rules with Live System State
         CORRELATION_TERMS = [

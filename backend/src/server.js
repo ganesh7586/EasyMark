@@ -11,6 +11,9 @@ const config = require('./config/environment');
 const { connectDatabase, disconnectDatabase } = require('./config/database');
 const healthRoutes = require('./routes/healthRoutes');
 const authRoutes = require('./routes/authRoutes');
+const orgRoutes = require('./routes/orgRoutes');
+const integrationRoutes = require('./routes/integrationRoutes');
+const actionRoutes = require('./routes/actionRoutes');
 const queryRoutes = require('./routes/queryRoutes');
 const mcpRoutes = require('./routes/mcpRoutes');
 const documentRoutes = require('./routes/documentRoutes');
@@ -74,6 +77,9 @@ app.get('/health', (req, res) => {
 // Mount Routes
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/org', orgRoutes);
+app.use('/api/integrations', integrationRoutes);
+app.use('/api/actions', actionRoutes);
 app.use('/api/query', authenticateGatewayRequest, queryRoutes);
 app.use('/api/mcp', authenticateGatewayRequest, mcpRoutes);
 app.use('/api/documents', authenticateGatewayRequest, documentRoutes);

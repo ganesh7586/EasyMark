@@ -225,6 +225,25 @@ class EvidenceEvaluator:
                 )
             return (0.8, True, "Direct response without external evidence.", [])
 
+        if route == "action_proposal":
+            if state.mcp_results:
+                structured_citations.extend(self.validator.validate_mcp_citations(state.mcp_results))
+            if state.rag_result and state.rag_result.get("citations"):
+                structured_citations.extend(
+                    self.validator.validate_pdf_citations(
+                        state.rag_result.get("citations", []),
+                        state.rag_result.get("answer", ""),
+                    )
+                )
+            if state.proposed_action:
+                return (
+                    0.95,
+                    True,
+                    "Action draft prepared with grounded company context; awaiting explicit user confirmation.",
+                    structured_citations,
+                )
+            return (1.0, True, "Action guardrail notice returned cleanly.", structured_citations)
+
         # =====================================================================
         # Case 2: Static PDF RAG Branch
         # =====================================================================

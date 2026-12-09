@@ -322,7 +322,12 @@ def mcp_tools_node(state: AgentState) -> AgentState:
     for tool_name in tools_to_run:
         # Prepare arguments based on extracted entities
         args: Dict[str, Any] = {}
-        active_jira_project = settings.JIRA_PROJECT_KEY or "ALPHA"
+        from app.mcp_server.tools.org_context import get_org_runtime_context
+        org_ctx = get_org_runtime_context()
+        org_jira_project = (
+            ((org_ctx or {}).get("credentials") or {}).get("jira") or {}
+        ).get("project_key")
+        active_jira_project = org_jira_project or settings.JIRA_PROJECT_KEY or "ALPHA"
         if tool_name == "jira_get_blockers":
             args = {"project_key": active_jira_project}
         elif tool_name == "jira_get_sprint_issues":
@@ -408,6 +413,120 @@ def hybrid_node(state: AgentState) -> AgentState:
     return state
 
 
+def action_proposal_node(state: AgentState) -> AgentState:
+    """
+    Node: Drafts a confirmed work-update email (`gmail_send_email`) grounded in
+    company policies or live Jira/Notion context without sending automatically.
+    """
+    start_time = time.time()
+
+    if "actions.send_email" not in (state.permitted_actions or []):
+        state.final_answer = (
+            "You do not have permission (`actions.send_email`) to send emails through the "
+            "company workspace. Contact your Company Admin if you need send access."
+        )
+        state.log_node_execution("action_proposal", (time.time() - start_time) * 1000, {"denied": True})
+        return state
+
+    from app.mcp_server.tools.org_context import get_org_runtime_context
+    org_ctx = get_org_runtime_context()
+    if org_ctx and org_ctx.get("strict_org_mode"):
+        gmail_cfg = (org_ctx.get("credentials") or {}).get("gmail")
+        if not gmail_cfg or not gmail_cfg.get("refresh_token"):
+            state.final_answer = (
+                "Your company has not connected a Gmail account yet. Ask a Company Admin to "
+                "connect Company Gmail under **Integrations** before sending email updates."
+            )
+            state.log_node_execution("action_proposal", (time.time() - start_time) * 1000, {"not_connected": True})
+            return state
+
+    # Gather supporting facts if policy docs or live tools were also referenced
+    if state.doc_filter or any(k in state.query.lower() for k in _POLICY_CLAUSE_KEYWORDS):
+        state = static_rag_node(state)
+    if state.target_tools:
+        state = mcp_tools_node(state)
+
+    recipients = state.extracted_entities.get("recipient_emails") or []
+    org_gmail_addr = (
+        (((org_ctx or {}).get("credentials") or {}).get("gmail") or {}).get("mailbox_email")
+    )
+    default_recipient = (
+        recipients[0]
+        if recipients
+        else (state.company_email or org_gmail_addr or "company@easymark.local")
+    )
+
+    context_parts = []
+    if state.rag_result and state.rag_result.get("answer"):
+        context_parts.append(f"Policy Context:\n{state.rag_result['answer']}")
+    for res in state.mcp_results or []:
+        t_name = res.get("tool_name", "tool")
+        content = res.get("content", [])
+        text_body = content[0].get("text", "") if content else ""
+        context_parts.append(f"[{t_name}]:\n{text_body[:2500]}")
+
+    context_blob = "\n\n".join(context_parts)[:5000]
+    subject = "Work Update"
+    body = f"Hello Team,\n\n{state.resolved_query or state.query}\n"
+    if context_parts:
+        body += f"\nDetails:\n{context_blob[:1500]}\n"
+    body += "\nBest regards,\nEasyMark Workspace"
+
+    llm = get_rag_service().llm
+    if llm.api_key and llm.api_key.strip().lower() not in ("mock", "test", "none", ""):
+        prompt_msgs = [
+            {
+                "role": "system",
+                "content": (
+                    "Draft a concise, professional workplace update email in STRICT JSON format:\n"
+                    '{"subject": "...", "body": "..."}\n'
+                    "Rules:\n"
+                    "- Include ONLY facts from the user's instruction and retrieved company context.\n"
+                    "- Do not invent dates, numbers, or names.\n"
+                    "- Output raw JSON only with keys 'subject' and 'body'."
+                ),
+            },
+            {
+                "role": "user",
+                "content": (
+                    f"User Request: {state.resolved_query or state.query}\n"
+                    f"Recipient: {default_recipient}\n\n"
+                    f"Retrieved Context:\n{context_blob or 'None'}"
+                ),
+            },
+        ]
+        try:
+            raw_draft = llm.generate_chat_completion(messages=prompt_msgs, temperature=0.1, max_tokens=500)
+            match = re.search(r"\{[\s\S]*\}", raw_draft or "")
+            if match:
+                parsed = json.loads(match.group(0))
+                if parsed.get("subject"):
+                    subject = str(parsed["subject"]).strip()
+                if parsed.get("body"):
+                    body = str(parsed["body"]).strip()
+        except Exception:
+            pass
+
+    state.proposed_action = {
+        "tool_name": "gmail_send_email",
+        "required_permission": "actions.send_email",
+        "title": "Send work update email",
+        "arguments": {
+            "to": default_recipient,
+            "subject": subject,
+            "body": body,
+        },
+    }
+
+    duration = (time.time() - start_time) * 1000
+    state.log_node_execution(
+        node_name="action_proposal",
+        duration_ms=duration,
+        details={"tool_name": "gmail_send_email", "to": default_recipient},
+    )
+    return state
+
+
 def format_response_node(state: AgentState) -> AgentState:
     """
     Node: Synthesizes final grounded response and harmonizes citations.
@@ -435,6 +554,17 @@ def format_response_node(state: AgentState) -> AgentState:
         else:
             state.final_answer = (
                 "The available company policy documents do not contain sufficient information to answer this question."
+            )
+
+    elif state.route == "action_proposal":
+        if state.final_answer:
+            pass
+        elif state.proposed_action:
+            args = state.proposed_action.get("arguments", {})
+            state.final_answer = (
+                f"I prepared an email draft to **{args.get('to')}** with subject "
+                f"**\"{args.get('subject')}\"** using your company workspace data.\n\n"
+                "Review or edit the draft below and click **Confirm & Send Email** to deliver it through your company Gmail."
             )
 
     elif state.route == "static_rag" and state.rag_result:
@@ -491,6 +621,8 @@ def route_decision_edge(state: AgentState) -> str:
         return "mcp_tools"
     elif state.route == "hybrid":
         return "hybrid"
+    elif state.route == "action_proposal":
+        return "action_proposal"
     else:
         return "direct_response"
 
@@ -499,7 +631,7 @@ def build_company_intelligence_graph() -> CompiledStateGraph:
     """
     Builds and compiles the complete multi-agent LangGraph workflow.
     Topology:
-      evaluate_query -> [static_rag | mcp_tools | hybrid | direct_response]
+      evaluate_query -> [static_rag | mcp_tools | hybrid | action_proposal | direct_response]
                      -> evaluate_evidence -> format_response -> END
     """
     graph = StateGraph(state_schema=AgentState)
@@ -509,6 +641,7 @@ def build_company_intelligence_graph() -> CompiledStateGraph:
     graph.add_node("static_rag", static_rag_node)
     graph.add_node("mcp_tools", mcp_tools_node)
     graph.add_node("hybrid", hybrid_node)
+    graph.add_node("action_proposal", action_proposal_node)
     graph.add_node("evaluate_evidence", evaluate_evidence_node)
     graph.add_node("format_response", format_response_node)
 
@@ -523,6 +656,7 @@ def build_company_intelligence_graph() -> CompiledStateGraph:
             "static_rag": "static_rag",
             "mcp_tools": "mcp_tools",
             "hybrid": "hybrid",
+            "action_proposal": "action_proposal",
             "direct_response": "evaluate_evidence",
         },
     )
@@ -531,6 +665,7 @@ def build_company_intelligence_graph() -> CompiledStateGraph:
     graph.add_edge("static_rag", "evaluate_evidence")
     graph.add_edge("mcp_tools", "evaluate_evidence")
     graph.add_edge("hybrid", "evaluate_evidence")
+    graph.add_edge("action_proposal", "evaluate_evidence")
 
     # 5. Connect Evidence Evaluator to Response Formatter
     graph.add_edge("evaluate_evidence", "format_response")

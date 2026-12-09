@@ -1,6 +1,7 @@
 """
 Internal security authentication module.
-Protects AI endpoints using x-internal-key and verified HMAC-signed tenant context headers.
+Protects AI endpoints using x-internal-key, HMAC-signed tenant context headers,
+and AES-256-GCM encrypted per-organization integration secrets.
 """
 
 import base64
@@ -9,12 +10,13 @@ import hmac
 import json
 import secrets
 import time
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from fastapi import Depends, Header, HTTPException, Security, status
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
+from app.core.crypto import decrypt_secret
 
 INTERNAL_KEY_NAME = "x-internal-key"
 
@@ -35,6 +37,9 @@ class TenantContext(BaseModel):
     allowed_sources: List[str] = Field(
         default_factory=lambda: ["docs", "gmail", "notion", "jira"]
     )
+    company_email: Optional[str] = None
+    org_credentials: Dict[str, Any] = Field(default_factory=dict)
+    strict_org_mode: bool = False
     is_authenticated_context: bool = False
 
 
@@ -68,10 +73,11 @@ async def verify_tenant_context(
     _internal_key: str = Depends(verify_internal_key),
     encoded_context: Optional[str] = Header(default=None, alias="X-EasyMark-Context"),
     signature: Optional[str] = Header(default=None, alias="X-EasyMark-Signature"),
+    encoded_org_secrets: Optional[str] = Header(default=None, alias="X-EasyMark-Org-Secrets"),
 ) -> TenantContext:
     """
     Validates optional or required HMAC-SHA256 signed tenant context headers
-    originating from the Express Gateway.
+    and optional encrypted org integration credentials forwarded by Express Gateway.
     """
     if not encoded_context:
         if settings.REQUIRE_TENANT_CONTEXT:
@@ -79,7 +85,7 @@ async def verify_tenant_context(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Missing required signed tenant context header: 'X-EasyMark-Context'.",
             )
-        return TenantContext(is_authenticated_context=False)
+        return TenantContext(is_authenticated_context=False, strict_org_mode=False)
 
     if not signature:
         raise HTTPException(
@@ -115,11 +121,34 @@ async def verify_tenant_context(
             detail="Tenant context token has expired.",
         )
 
+    org_credentials: Dict[str, Any] = {}
+    company_email: Optional[str] = payload.get("company_email")
+    strict_org_mode = bool(payload.get("strict_org_mode", False))
+
+    if isinstance(encoded_org_secrets, str) and encoded_org_secrets:
+        try:
+            encrypted_bundle = json.loads(_b64url_decode(encoded_org_secrets).decode("utf-8"))
+            decrypted_json = decrypt_secret(encrypted_bundle)
+            parsed_bundle = json.loads(decrypted_json)
+            if isinstance(parsed_bundle, dict):
+                org_credentials = parsed_bundle.get("credentials") or {}
+                company_email = parsed_bundle.get("company_email") or company_email
+                if "strict_org_mode" in parsed_bundle:
+                    strict_org_mode = bool(parsed_bundle["strict_org_mode"])
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Unable to decrypt tenant integration bundle: {exc}",
+            ) from exc
+
     return TenantContext(
         org_id=str(payload.get("org_id") or settings.DEFAULT_ORG_ID),
         user_id=str(payload.get("user_id") or "employee_default"),
         role=str(payload.get("role") or "employee"),
         permissions=list(payload.get("permissions") or []),
         allowed_sources=list(payload.get("allowed_sources") or []),
+        company_email=company_email,
+        org_credentials=org_credentials,
+        strict_org_mode=strict_org_mode,
         is_authenticated_context=True,
     )

@@ -9,6 +9,7 @@ Supports dual operational modes:
 """
 
 import base64
+from email.message import EmailMessage
 import html
 import re
 from typing import Any, Dict, List, Optional
@@ -16,6 +17,7 @@ import httpx
 
 from app.core.config import settings
 from app.mcp_server.registry import mcp_tool
+from app.mcp_server.tools.org_context import get_org_runtime_context
 
 # High-fidelity realistic enterprise communications dataset for Project Alpha
 PROJECT_ALPHA_GMAIL_THREADS: List[Dict[str, Any]] = [
@@ -137,15 +139,30 @@ class GmailClient:
         client_id: Optional[str] = None,
         client_secret: Optional[str] = None,
         refresh_token: Optional[str] = None,
+        force_disconnected: bool = False,
+        mailbox_email: Optional[str] = None,
     ):
-        self.client_id = client_id or settings.GMAIL_CLIENT_ID
-        self.client_secret = client_secret or settings.GMAIL_CLIENT_SECRET
-        self.refresh_token = refresh_token or settings.GMAIL_REFRESH_TOKEN
+        self.force_disconnected = force_disconnected
+        self.mailbox_email = mailbox_email
+        if force_disconnected:
+            self.client_id = None
+            self.client_secret = None
+            self.refresh_token = None
+        else:
+            self.client_id = client_id or settings.GMAIL_CLIENT_ID
+            self.client_secret = client_secret or settings.GMAIL_CLIENT_SECRET
+            self.refresh_token = refresh_token or settings.GMAIL_REFRESH_TOKEN
 
     @property
     def is_live(self) -> bool:
         """Returns True if Google OAuth2 credentials are configured."""
-        return bool(self.client_id and self.client_secret and self.refresh_token)
+        return bool(not self.force_disconnected and self.client_id and self.client_secret and self.refresh_token)
+
+    def _disconnected_error(self) -> Dict[str, Any]:
+        return {
+            "error": "INTEGRATION_NOT_CONNECTED",
+            "message": "Your company has not connected a Gmail account yet. Ask a Company Admin to connect Company Gmail in Integrations.",
+        }
 
     def get_thread(self, thread_id: str) -> Dict[str, Any]:
         """
@@ -158,6 +175,9 @@ class GmailClient:
             Thread dictionary or error dict if not found.
         """
         raw_id = thread_id.strip()
+
+        if self.force_disconnected:
+            return self._disconnected_error()
 
         if self.is_live:
             return self._live_get_thread(raw_id)
@@ -188,6 +208,9 @@ class GmailClient:
             List of matching thread summaries.
         """
         clean_q = query.strip().lower()
+
+        if self.force_disconnected:
+            return []
 
         if self.is_live:
             return self._live_search(query, max_results)
@@ -415,12 +438,90 @@ class GmailClient:
             return []
 
 
-# Global client singleton
+    def send_email(self, to: str, subject: str, body: str) -> Dict[str, Any]:
+        """Send an email through the company's authorized Gmail mailbox."""
+        recipient = (to or "").strip()
+        clean_subject = (subject or "").strip()
+        clean_body = (body or "").strip()
+
+        if not recipient or "@" not in recipient:
+            return {"error": "VALIDATION_ERROR", "message": "A valid recipient email address is required."}
+        if not clean_subject or not clean_body:
+            return {"error": "VALIDATION_ERROR", "message": "Email subject and body are required."}
+
+        if self.force_disconnected:
+            return self._disconnected_error()
+
+        if not self.is_live:
+            return {
+                "status": "simulated",
+                "id": "sim-gmail-sent-001",
+                "to": recipient,
+                "subject": clean_subject,
+                "from": self.mailbox_email or "company-sandbox@easymark.local",
+                "message": "Simulated send in offline mode (connect live Gmail with gmail.send scope to deliver real email).",
+            }
+
+        token = self._get_access_token()
+        if not token:
+            return {
+                "error": "OAUTH_TOKEN_ERROR",
+                "message": "Unable to refresh Company Gmail access token. Reconnect Gmail in Integrations.",
+            }
+
+        msg = EmailMessage()
+        msg["To"] = recipient
+        if self.mailbox_email:
+            msg["From"] = self.mailbox_email
+        msg["Subject"] = clean_subject
+        msg.set_content(clean_body)
+
+        raw_encoded = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
+        try:
+            with httpx.Client(timeout=15.0) as client:
+                resp = client.post(
+                    "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+                    headers={"Authorization": f"Bearer {token}"},
+                    json={"raw": raw_encoded},
+                )
+                if resp.status_code in (200, 201):
+                    data = resp.json()
+                    return {
+                        "status": "sent",
+                        "id": data.get("id"),
+                        "threadId": data.get("threadId"),
+                        "to": recipient,
+                        "subject": clean_subject,
+                        "from": self.mailbox_email or "connected-company-gmail",
+                    }
+                if resp.status_code == 403 and "insufficient" in resp.text.lower():
+                    return {
+                        "error": "GMAIL_SEND_SCOPE_MISSING",
+                        "message": "Company Gmail token only has read-only permission. Reconnect Gmail with https://www.googleapis.com/auth/gmail.send scope.",
+                    }
+                return {"error": f"Gmail API Error ({resp.status_code})", "message": resp.text}
+        except Exception as exc:
+            return {"error": "Gmail Send Request Failed", "message": str(exc)}
+
+
+# Global client singleton (standalone mode fallback)
 _gmail_client: Optional[GmailClient] = None
 
 
 def get_gmail_client() -> GmailClient:
-    """Singleton accessor for GmailClient."""
+    """Resolve GmailClient scoped to active organization context if present."""
+    ctx = get_org_runtime_context()
+    if ctx is not None and ctx.get("strict_org_mode"):
+        gmail_cfg = (ctx.get("credentials") or {}).get("gmail")
+        if gmail_cfg and gmail_cfg.get("refresh_token") and gmail_cfg.get("client_id") and gmail_cfg.get("client_secret"):
+            return GmailClient(
+                client_id=gmail_cfg.get("client_id"),
+                client_secret=gmail_cfg.get("client_secret"),
+                refresh_token=gmail_cfg.get("refresh_token"),
+                mailbox_email=gmail_cfg.get("mailbox_email"),
+            )
+        return GmailClient(force_disconnected=True)
+
     global _gmail_client
     if _gmail_client is None:
         _gmail_client = GmailClient()
@@ -487,3 +588,16 @@ def gmail_check_pending_approvals() -> List[Dict[str, Any]]:
     """
     client = get_gmail_client()
     return client.check_pending_approvals()
+
+
+def gmail_send_email(to: str, subject: str, body: str) -> Dict[str, Any]:
+    """
+    Send an email via the authorized company Gmail mailbox (invoked via confirmed actions API).
+
+    Args:
+        to: Recipient email address (e.g. 'engineering@company.com').
+        subject: Email subject line.
+        body: Plain-text email body containing work update details.
+    """
+    client = get_gmail_client()
+    return client.send_email(to=to, subject=subject, body=body)

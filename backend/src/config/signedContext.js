@@ -1,10 +1,10 @@
 /**
- * Signed Internal Tenant Context Bridge (Express -> FastAPI).
- * Signs verified orgId/userId/role/permissions headers using HMAC-SHA256.
+ * Signed Internal Tenant Context & Encrypted Org Secrets Bridge (Express -> FastAPI).
  */
 
 const crypto = require('crypto');
 const config = require('./environment');
+const { encryptSecret } = require('./encryption');
 
 function toBase64Url(input) {
   return Buffer.from(input, 'utf8')
@@ -21,6 +21,8 @@ function signTenantContext(
     role = 'employee',
     permissions = [],
     allowedSources = ['docs', 'gmail', 'notion', 'jira'],
+    companyEmail = null,
+    strictOrgMode = false,
   } = {},
   ttlSeconds = 60,
   secretOverride = null
@@ -32,6 +34,8 @@ function signTenantContext(
     role: String(role),
     permissions: Array.isArray(permissions) ? permissions : [],
     allowed_sources: Array.isArray(allowedSources) ? allowedSources : [],
+    company_email: companyEmail || null,
+    strict_org_mode: Boolean(strictOrgMode),
     iat: now,
     exp: now + ttlSeconds,
   };
@@ -52,6 +56,14 @@ function signTenantContext(
   };
 }
 
+function buildEncryptedOrgSecretsHeader(orgSecretsBundle) {
+  const encrypted = encryptSecret(JSON.stringify(orgSecretsBundle));
+  return {
+    'X-EasyMark-Org-Secrets': toBase64Url(JSON.stringify(encrypted)),
+  };
+}
+
 module.exports = {
   signTenantContext,
+  buildEncryptedOrgSecretsHeader,
 };

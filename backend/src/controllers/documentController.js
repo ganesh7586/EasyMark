@@ -5,6 +5,7 @@
 
 const axios = require('axios');
 const config = require('../config/environment');
+const { buildAiHeaders } = require('../config/internalHeaders');
 
 /**
  * GET /api/documents
@@ -13,7 +14,7 @@ const config = require('../config/environment');
 async function handleListDocuments(req, res, next) {
   try {
     const response = await axios.get(`${config.aiServiceUrl}/api/v1/rag/documents`, {
-      headers: { 'x-internal-key': config.internalApiKey },
+      headers: buildAiHeaders(req),
       timeout: 10000,
     });
     return res.status(200).json({
@@ -60,10 +61,7 @@ async function handleUploadDocument(req, res, next) {
     };
 
     const response = await axios.post(`${config.aiServiceUrl}/api/v1/rag/upload`, payload, {
-      headers: {
-        'x-internal-key': config.internalApiKey,
-        'Content-Type': 'application/json',
-      },
+      headers: buildAiHeaders(req, { 'Content-Type': 'application/json' }),
       timeout: 60000, // 60s budget for chunking and dense embeddings
     });
 
@@ -92,7 +90,7 @@ async function handleDeleteDocument(req, res, next) {
     const response = await axios.delete(
       `${config.aiServiceUrl}/api/v1/rag/documents/${encodeURIComponent(doc_name)}`,
       {
-        headers: { 'x-internal-key': config.internalApiKey },
+        headers: buildAiHeaders(req),
         timeout: 10000,
       }
     );

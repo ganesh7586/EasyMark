@@ -13,6 +13,7 @@ import httpx
 
 from app.core.config import settings
 from app.mcp_server.registry import mcp_tool
+from app.mcp_server.tools.org_context import get_org_runtime_context
 
 # High-fidelity realistic enterprise dataset for Project Alpha
 PROJECT_ALPHA_ISSUES: List[Dict[str, Any]] = [
@@ -149,16 +150,24 @@ class JiraClient:
         email: Optional[str] = None,
         api_token: Optional[str] = None,
         default_project: Optional[str] = None,
+        force_disconnected: bool = False,
     ):
-        self.base_url = (base_url or settings.JIRA_BASE_URL or "").rstrip("/")
-        self.email = email or settings.JIRA_EMAIL
-        self.api_token = api_token or settings.JIRA_API_TOKEN
-        self.default_project = default_project or settings.JIRA_PROJECT_KEY or "ALPHA"
+        self.force_disconnected = force_disconnected
+        if force_disconnected:
+            self.base_url = ""
+            self.email = None
+            self.api_token = None
+            self.default_project = default_project or "ALPHA"
+        else:
+            self.base_url = (base_url or settings.JIRA_BASE_URL or "").rstrip("/")
+            self.email = email or settings.JIRA_EMAIL
+            self.api_token = api_token or settings.JIRA_API_TOKEN
+            self.default_project = default_project or settings.JIRA_PROJECT_KEY or "ALPHA"
 
     @property
     def is_live(self) -> bool:
         """Returns True if valid live Jira Cloud credentials are configured."""
-        return bool(self.base_url and self.email and self.api_token)
+        return bool(not self.force_disconnected and self.base_url and self.email and self.api_token)
 
     def get_sprint_issues(
         self,
@@ -178,6 +187,9 @@ class JiraClient:
             List of matching Jira issues.
         """
         proj = (project_key or self.default_project).upper()
+
+        if self.force_disconnected:
+            return []
 
         if self.is_live:
             return self._live_get_sprint_issues(proj, status, assignee)
@@ -207,6 +219,9 @@ class JiraClient:
         """
         proj = (project_key or self.default_project).upper()
 
+        if self.force_disconnected:
+            return []
+
         if self.is_live:
             jql = f"project = {proj} AND (status = 'Blocked' OR priority in ('Highest', 'Critical') OR labels in ('blocker', 'sev-1', 'sev-2'))"
             return self._live_search(jql)
@@ -232,6 +247,9 @@ class JiraClient:
             Detailed issue dictionary, or error dict if not found.
         """
         clean_key = issue_key.strip().upper()
+
+        if self.force_disconnected:
+            return {"error": "INTEGRATION_NOT_CONNECTED", "message": "Company Jira is not connected."}
 
         if self.is_live:
             return self._live_get_issue(clean_key)
@@ -262,6 +280,9 @@ class JiraClient:
         """
         proj = (project_key or self.default_project).upper()
         clean_q = query.strip().lower()
+
+        if self.force_disconnected:
+            return []
 
         safe_q = query.replace('"', '\\"')
         if self.is_live:
@@ -348,12 +369,81 @@ class JiraClient:
             return []
 
 
+    def create_issue(
+        self,
+        summary: str,
+        description: str = "",
+        priority: str = "Medium",
+        issue_type: str = "Task",
+        project_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Create a Jira issue inside the company's authorized Jira Cloud project."""
+        proj = (project_key or self.default_project).upper()
+        if self.force_disconnected:
+            return {"error": "INTEGRATION_NOT_CONNECTED", "message": "Company Jira is not connected."}
+        if not self.is_live:
+            return {
+                "status": "simulated",
+                "key": f"{proj}-999",
+                "summary": summary,
+                "priority": priority,
+                "issue_type": issue_type,
+                "message": "Simulated Jira creation in offline mode.",
+            }
+
+        url = f"{self.base_url}/rest/api/3/issue"
+        payload = {
+            "fields": {
+                "project": {"key": proj},
+                "summary": summary,
+                "issuetype": {"name": issue_type},
+                "description": {
+                    "type": "doc",
+                    "version": 1,
+                    "content": [
+                        {
+                            "type": "paragraph",
+                            "content": [{"type": "text", "text": description or summary}],
+                        }
+                    ],
+                },
+            }
+        }
+        try:
+            with httpx.Client(timeout=15.0) as client:
+                resp = client.post(url, auth=(self.email, self.api_token), json=payload)
+                if resp.status_code in (200, 201):
+                    data = resp.json()
+                    return {
+                        "status": "created",
+                        "key": data.get("key"),
+                        "id": data.get("id"),
+                        "summary": summary,
+                        "project": proj,
+                    }
+                return {"error": f"Jira API Error ({resp.status_code})", "message": resp.text}
+        except Exception as exc:
+            return {"error": "Jira Create Issue Failed", "message": str(exc)}
+
+
 # Global client singleton
 _jira_client: Optional[JiraClient] = None
 
 
 def get_jira_client() -> JiraClient:
-    """Singleton accessor for JiraClient."""
+    """Resolve JiraClient scoped to active organization context if present."""
+    ctx = get_org_runtime_context()
+    if ctx is not None and ctx.get("strict_org_mode"):
+        jira_cfg = (ctx.get("credentials") or {}).get("jira")
+        if jira_cfg and jira_cfg.get("base_url") and jira_cfg.get("email") and jira_cfg.get("api_token"):
+            return JiraClient(
+                base_url=jira_cfg.get("base_url"),
+                email=jira_cfg.get("email"),
+                api_token=jira_cfg.get("api_token"),
+                default_project=jira_cfg.get("project_key") or "ALPHA",
+            )
+        return JiraClient(force_disconnected=True)
+
     global _jira_client
     if _jira_client is None:
         _jira_client = JiraClient()
@@ -429,3 +519,21 @@ def jira_search_issues(query: str, project_key: Optional[str] = None) -> List[Di
     """
     client = get_jira_client()
     return client.search_issues(query=query, project_key=project_key)
+
+
+def jira_create_issue(
+    summary: str,
+    description: str = "",
+    priority: str = "Medium",
+    issue_type: str = "Task",
+    project_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Create a Jira issue in the authorized company Jira project (invoked via confirmed actions API)."""
+    client = get_jira_client()
+    return client.create_issue(
+        summary=summary,
+        description=description,
+        priority=priority,
+        issue_type=issue_type,
+        project_key=project_key,
+    )

@@ -1,4 +1,16 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import LoginPage from './pages/LoginPage';
+import RegisterOrgPage from './pages/RegisterOrgPage';
+import AcceptInvitePage from './pages/AcceptInvitePage';
 import Header from './components/Header';
 import Sidebar from './components/Sidebar';
 import ChatMessage from './components/ChatMessage';
@@ -7,6 +19,8 @@ import ExecutionTraceModal from './components/ExecutionTraceModal';
 import DocumentsView from './components/DocumentsView';
 import IntegrationsView from './components/IntegrationsView';
 import AnalyticsView from './components/AnalyticsView';
+import TeamView from './components/TeamView';
+import AuditLogsView from './components/AuditLogsView';
 import CommandPalette from './components/CommandPalette';
 import ToastContainer from './components/ToastContainer';
 import {
@@ -21,10 +35,29 @@ import {
   Briefcase,
   FileCode,
   Mail,
+  Send,
   Loader2,
   AlertCircle,
   CornerDownLeft,
 } from 'lucide-react';
+
+const PATH_TO_VIEW = {
+  '/': 'assistant',
+  '/documents': 'documents',
+  '/integrations': 'integrations',
+  '/analytics': 'analytics',
+  '/team': 'team',
+  '/audit': 'audit',
+};
+
+const VIEW_TO_PATH = {
+  assistant: '/',
+  documents: '/documents',
+  integrations: '/integrations',
+  analytics: '/analytics',
+  team: '/team',
+  audit: '/audit',
+};
 
 const SUGGESTED_PROMPTS = [
   {
@@ -41,26 +74,45 @@ const SUGGESTED_PROMPTS = [
   },
   {
     source: 'Notion',
-    text: 'Search Notion for Welcome to Notion or recent workspace pages.',
+    text: 'Search Notion for project docs or recent workspace pages.',
     icon: FileCode,
     iconColor: 'text-amber-600',
   },
   {
     source: 'Gmail',
-    text: 'Search my emails for EasyMark or Notion.',
+    text: 'What are my recent mails in company inbox?',
     icon: Mail,
     iconColor: 'text-rose-600',
   },
+  {
+    source: 'Send Mail',
+    text: 'Draft and send a work update email summarizing our Jira status to company email.',
+    icon: Send,
+    iconColor: 'text-[#2563EB]',
+  },
 ];
 
-export default function App() {
-  const [activeView, setActiveView] = useState('assistant');
+function WorkspaceShell() {
+  const { user, organization, hasPermission } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const activeView = PATH_TO_VIEW[location.pathname] || 'assistant';
+  const setActiveView = useCallback(
+    (viewId) => {
+      navigate(VIEW_TO_PATH[viewId] || '/');
+    },
+    [navigate]
+  );
+
+  const storageKey = `easymark_threads_${user.orgId}_${user.id}`;
+
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [commandOpen, setCommandOpen] = useState(false);
 
   const [threads, setThreads] = useState(() => {
     try {
-      const saved = localStorage.getItem('easymark_threads');
+      const saved = localStorage.getItem(storageKey);
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -84,14 +136,13 @@ export default function App() {
     setToasts((prev) => [...prev, { id, ...toast }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((item) => item.id !== id));
-    }, 3600);
+    }, 3800);
   }, []);
 
   const dismissToast = useCallback((id) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  // Global Ctrl+K / Cmd+K shortcut for Command Palette
   useEffect(() => {
     const handleGlobalKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -111,11 +162,11 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('easymark_threads', JSON.stringify(threads));
+      localStorage.setItem(storageKey, JSON.stringify(threads));
     } catch (e) {
       console.warn('Failed to save threads to localStorage', e);
     }
-  }, [threads]);
+  }, [threads, storageKey]);
 
   const refreshHealth = useCallback(() => {
     getGatewayHealth()
@@ -170,7 +221,6 @@ export default function App() {
               timestamp: turn.timestamp || turn.created_at || new Date().toISOString(),
             });
           } else {
-            // Standard checkpoint format returned by MemoryManager: { query, answer, ... }
             if (turn.query) {
               loadedMessages.push({
                 id: `user_${i}`,
@@ -201,8 +251,7 @@ export default function App() {
       } else {
         setMessages(localThread?.messages || []);
       }
-    } catch (err) {
-      console.warn('Could not load remote thread history, checking local', err);
+    } catch {
       setMessages(localThread?.messages || []);
     }
   };
@@ -232,11 +281,54 @@ export default function App() {
     });
   }, []);
 
+  const handleActionUpdated = useCallback(
+    (actionId, newStatus, updatedArgs, executionResult) => {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.proposed_action?.actionId === actionId
+            ? {
+                ...m,
+                proposed_action: {
+                  ...m.proposed_action,
+                  status: newStatus,
+                  arguments: updatedArgs,
+                  executionResult,
+                },
+              }
+            : m
+        )
+      );
+      setThreads((prev) =>
+        prev.map((t) =>
+          t.id === currentThreadId
+            ? {
+                ...t,
+                messages: (t.messages || []).map((m) =>
+                  m.proposed_action?.actionId === actionId
+                    ? {
+                        ...m,
+                        proposed_action: {
+                          ...m.proposed_action,
+                          status: newStatus,
+                          arguments: updatedArgs,
+                          executionResult,
+                        },
+                      }
+                    : m
+                ),
+              }
+            : t
+        )
+      );
+    },
+    [currentThreadId]
+  );
+
   const handleDeleteThread = async (threadId) => {
     try {
       await deleteThread(threadId);
     } catch {
-      // Ignore network errors on delete
+      // Ignore network errors
     }
     setThreads((prev) => prev.filter((t) => t.id !== threadId));
     if (currentThreadId === threadId) {
@@ -275,11 +367,12 @@ export default function App() {
     let currentMetadata = {};
     let currentCitations = [];
     let currentGroundingScore = null;
+    let currentProposedAction = null;
     let currentTrace = null;
     let totalLatency = null;
 
     try {
-      await streamAgentQuery(queryText, currentThreadId, 'employee_default', {
+      await streamAgentQuery(queryText, currentThreadId, user.id, {
         onMetadata: (meta) => {
           currentMetadata = meta;
           setMessages((prev) =>
@@ -314,6 +407,14 @@ export default function App() {
                     grounding_confidence: currentGroundingScore,
                   }
                 : msg
+            )
+          );
+        },
+        onAction: (actionPayload) => {
+          currentProposedAction = actionPayload;
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === asstId ? { ...msg, proposed_action: actionPayload } : msg
             )
           );
         },
@@ -353,19 +454,17 @@ export default function App() {
         routing_decision: currentMetadata.route,
         resolved_query: currentMetadata.resolved_query,
         original_query: queryText,
+        proposed_action: currentProposedAction,
         execution_trace: currentTrace,
         latency_ms: totalLatency,
         timestamp: new Date().toISOString(),
         isStreaming: false,
       };
-      setMessages((prev) =>
-        prev.map((msg) => (msg.id === asstId ? finalAsst : msg))
-      );
+      setMessages((prev) => prev.map((msg) => (msg.id === asstId ? finalAsst : msg)));
       saveTurnToThreads(currentThreadId, queryText, messagesWithUser, finalAsst);
-    } catch (err) {
-      console.warn('Streaming notice, falling back to standard queryAgent', err);
+    } catch {
       try {
-        const response = await queryAgent(queryText, currentThreadId, 'employee_default');
+        const response = await queryAgent(queryText, currentThreadId, user.id);
         const payload = response.data || response;
         const fallbackAsst = {
           id: asstId,
@@ -376,6 +475,7 @@ export default function App() {
           routing_decision: payload.route || payload.routing_decision,
           resolved_query: payload.resolved_query,
           original_query: queryText,
+          proposed_action: payload.proposed_action || null,
           execution_trace: payload.execution_trace || payload.trace,
           latency_ms: payload.latency_ms,
           timestamp: new Date().toISOString(),
@@ -466,19 +566,23 @@ export default function App() {
             <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6">
               <div className="max-w-3xl mx-auto">
                 {messages.length === 0 ? (
-                  <div className="py-10 sm:py-14 space-y-6">
+                  <div className="py-10 sm:py-12 space-y-6">
                     <div className="space-y-1.5">
                       <h1 className="text-xl font-semibold text-zinc-950 tracking-tight">
-                        Ask EasyMark
+                        {organization?.name || 'EasyMark'} Assistant
                       </h1>
                       <p className="text-[13.5px] text-zinc-500">
-                        Search indexed company policies, Jira issues, Notion pages, and Gmail from one thread.
+                        Search company policies, connected Gmail, Jira, and Notion—or draft and send work update emails to{' '}
+                        <span className="font-medium text-zinc-700">
+                          {organization?.primaryEmail || 'your company email'}
+                        </span>
+                        .
                       </p>
                     </div>
 
                     <div className="border border-zinc-200 rounded-xl bg-white divide-y divide-zinc-100 overflow-hidden">
                       <div className="px-4 py-2 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                        Suggested queries
+                        Suggested actions & lookups
                       </div>
                       {SUGGESTED_PROMPTS.map((item) => {
                         const Icon = item.icon;
@@ -513,6 +617,7 @@ export default function App() {
                       key={msg.id}
                       message={msg}
                       onOpenTrace={handleOpenTrace}
+                      onActionUpdated={handleActionUpdated}
                       onNotify={addToast}
                     />
                   ))
@@ -521,7 +626,7 @@ export default function App() {
                 {isLoading && !messages.some((m) => m.isStreaming) && (
                   <div className="flex items-center space-x-2.5 py-3 text-xs text-zinc-500">
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563EB]" />
-                    <span>Searching workspace sources…</span>
+                    <span>Searching company workspace…</span>
                   </div>
                 )}
 
@@ -552,6 +657,12 @@ export default function App() {
         {activeView === 'integrations' && <IntegrationsView onNotify={addToast} />}
 
         {activeView === 'analytics' && <AnalyticsView />}
+
+        {activeView === 'team' && hasPermission('org.manage_team') && (
+          <TeamView currentUserId={user.id} onNotify={addToast} />
+        )}
+
+        {activeView === 'audit' && hasPermission('audit.view') && <AuditLogsView />}
       </div>
 
       {selectedTraceData && (
@@ -575,5 +686,42 @@ export default function App() {
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
+  );
+}
+
+function ProtectedRoute({ children }) {
+  const { isAuthenticated, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center text-xs text-zinc-500">
+        Loading workspace…
+      </div>
+    );
+  }
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+  return children;
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterOrgPage />} />
+          <Route path="/accept-invite" element={<AcceptInvitePage />} />
+          <Route
+            path="/*"
+            element={
+              <ProtectedRoute>
+                <WorkspaceShell />
+              </ProtectedRoute>
+            }
+          />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }

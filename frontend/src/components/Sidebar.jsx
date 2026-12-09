@@ -4,17 +4,14 @@ import {
   FileText,
   Plug,
   BarChart2,
+  Users,
+  Shield,
   Plus,
   Trash2,
   Search,
+  LogOut,
 } from 'lucide-react';
-
-const NAV_ITEMS = [
-  { id: 'assistant', label: 'Assistant', icon: MessageSquare },
-  { id: 'documents', label: 'Documents', icon: FileText },
-  { id: 'integrations', label: 'Integrations', icon: Plug },
-  { id: 'analytics', label: 'Analytics', icon: BarChart2 },
-];
+import { useAuth } from '../context/AuthContext';
 
 export default function Sidebar({
   activeView,
@@ -28,6 +25,8 @@ export default function Sidebar({
   healthStatus,
   isOpen = true,
 }) {
+  const { user, organization, hasPermission, logout } = useAuth();
+
   if (!isOpen) return null;
 
   const isHealthy = healthStatus === 'healthy';
@@ -37,24 +36,31 @@ export default function Sidebar({
       ? 'bg-amber-500'
       : 'bg-zinc-400';
 
+  const navItems = [
+    { id: 'assistant', label: 'Assistant', icon: MessageSquare, show: true },
+    { id: 'documents', label: 'Documents', icon: FileText, show: true },
+    { id: 'integrations', label: 'Integrations', icon: Plug, show: true },
+    { id: 'analytics', label: 'Analytics', icon: BarChart2, show: true },
+    { id: 'team', label: 'Team & Roles', icon: Users, show: hasPermission('org.manage_team') },
+    { id: 'audit', label: 'Audit Logs', icon: Shield, show: hasPermission('audit.view') },
+  ].filter((n) => n.show);
+
   return (
     <aside className="w-60 border-r border-zinc-200 bg-[#F4F4F5] flex flex-col h-full overflow-hidden flex-shrink-0 select-none">
-      {/* Brand Header */}
+      {/* Organization Header */}
       <div className="h-12 px-3.5 border-b border-zinc-200/80 flex items-center justify-between">
-        <div className="flex items-center space-x-2">
-          <div className="w-6 h-6 rounded-md bg-zinc-950 text-white flex items-center justify-center text-[11px] font-semibold tracking-tight">
-            E
+        <div className="flex items-center space-x-2 min-w-0">
+          <div className="w-6 h-6 rounded-md bg-zinc-950 text-white flex items-center justify-center text-[11px] font-semibold flex-shrink-0">
+            {(organization?.name || 'E')[0].toUpperCase()}
           </div>
-          <span className="text-[13px] font-semibold text-zinc-950 tracking-tight">
-            EasyMark
+          <span className="text-[13px] font-semibold text-zinc-950 tracking-tight truncate">
+            {organization?.name || 'EasyMark'}
           </span>
         </div>
-        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-zinc-200/70 text-zinc-600">
-          Workspace
-        </span>
+        <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${dotClass}`} title={`System: ${healthStatus}`} />
       </div>
 
-      {/* Quick Search / Command Trigger */}
+      {/* Quick Search Trigger */}
       <div className="px-2.5 pt-2.5 pb-1">
         <button
           type="button"
@@ -69,9 +75,9 @@ export default function Sidebar({
         </button>
       </div>
 
-      {/* Primary Workspace Navigation */}
+      {/* Workspace Navigation */}
       <nav className="px-2.5 py-2 space-y-0.5" aria-label="Workspace sections">
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const active = activeView === item.id;
           return (
@@ -114,9 +120,7 @@ export default function Sidebar({
 
         <div className="space-y-0.5">
           {threads.length === 0 ? (
-            <div className="px-2 py-4 text-[11px] text-zinc-400">
-              No saved threads yet.
-            </div>
+            <div className="px-2 py-4 text-[11px] text-zinc-400">No saved threads yet.</div>
           ) : (
             threads.map((t) => {
               const isSelected = activeView === 'assistant' && t.id === currentThreadId;
@@ -152,18 +156,26 @@ export default function Sidebar({
         </div>
       </div>
 
-      {/* System Status Footer */}
-      <button
-        type="button"
-        onClick={() => onNavigate('analytics')}
-        className="px-3.5 py-2.5 border-t border-zinc-200/80 flex items-center justify-between text-[11px] text-zinc-600 hover:bg-zinc-200/50 transition-colors text-left"
-      >
-        <span className="flex items-center space-x-2">
-          <span className={`w-1.5 h-1.5 rounded-full ${dotClass}`} />
-          <span>{isHealthy ? 'Systems operational' : healthStatus === 'degraded' ? 'Degraded' : 'Connecting…'}</span>
-        </span>
-        <span className="text-zinc-400">Status</span>
-      </button>
+      {/* Signed-in User Account Footer */}
+      {user && (
+        <div className="px-3 py-2.5 border-t border-zinc-200/80 flex items-center justify-between gap-2 bg-[#EFEFF1]">
+          <div className="min-w-0">
+            <div className="text-xs font-medium text-zinc-900 truncate">{user.fullName}</div>
+            <div className="text-[10px] text-zinc-500 truncate">
+              {user.role === 'company_admin' ? 'Admin' : 'Employee'} · {user.email}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={logout}
+            title="Sign out"
+            aria-label="Sign out"
+            className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70 flex-shrink-0"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

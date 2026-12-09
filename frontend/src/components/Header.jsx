@@ -1,11 +1,14 @@
 import React from 'react';
 import { PanelLeft, Plus, ChevronRight, Upload } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 const VIEW_LABELS = {
   assistant: 'Assistant',
   documents: 'Documents',
   integrations: 'Integrations',
   analytics: 'Analytics',
+  team: 'Team & Roles',
+  audit: 'Audit Logs',
 };
 
 export default function Header({
@@ -16,9 +19,10 @@ export default function Header({
   onToggleSidebar,
   onOpenCommandPalette,
 }) {
+  const { organization } = useAuth();
+
   return (
     <header className="h-12 border-b border-zinc-200 bg-white px-4 sm:px-6 flex items-center justify-between flex-shrink-0 z-10">
-      {/* Breadcrumb Navigation */}
       <div className="flex items-center space-x-2 min-w-0 text-[13px]">
         <button
           type="button"
@@ -30,7 +34,9 @@ export default function Header({
           <PanelLeft className="w-4 h-4" />
         </button>
 
-        <span className="text-zinc-400 hidden sm:inline">EasyMark</span>
+        <span className="text-zinc-400 hidden sm:inline truncate max-w-[140px]">
+          {organization?.name || 'EasyMark'}
+        </span>
         <ChevronRight className="w-3.5 h-3.5 text-zinc-300 hidden sm:inline flex-shrink-0" />
         <span className="font-medium text-zinc-950 flex-shrink-0">
           {VIEW_LABELS[activeView] || 'Workspace'}
@@ -39,14 +45,13 @@ export default function Header({
         {activeView === 'assistant' && currentThreadTitle && (
           <>
             <ChevronRight className="w-3.5 h-3.5 text-zinc-300 flex-shrink-0" />
-            <span className="text-zinc-500 truncate max-w-[220px] sm:max-w-xs">
+            <span className="text-zinc-500 truncate max-w-[200px] sm:max-w-xs">
               {currentThreadTitle}
             </span>
           </>
         )}
       </div>
 
-      {/* Contextual Actions */}
       <div className="flex items-center space-x-2 flex-shrink-0">
         <button
           type="button"

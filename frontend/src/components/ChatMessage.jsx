@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Copy, Check, Volume2, VolumeX, ListTree, Code } from 'lucide-react';
 import CitationCard from './CitationCard';
+import ActionConfirmationCard from './ActionConfirmationCard';
 
 function StructuredJsonBlock({ rawJson }) {
   const [showRaw, setShowRaw] = useState(false);
@@ -118,7 +119,7 @@ function StructuredJsonBlock({ rawJson }) {
   );
 }
 
-export default function ChatMessage({ message, onOpenTrace, onNotify }) {
+export default function ChatMessage({ message, onOpenTrace, onNotify, onActionUpdated }) {
   const isUser = message.role === 'user';
   const [copied, setCopied] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -334,6 +335,14 @@ export default function ChatMessage({ message, onOpenTrace, onNotify }) {
           <span className="inline-block w-1.5 h-4 ml-1 bg-[#2563EB] animate-pulse rounded-sm align-middle" />
         )}
       </div>
+
+      {message.proposed_action && (
+        <ActionConfirmationCard
+          action={message.proposed_action}
+          onActionUpdated={onActionUpdated}
+          onNotify={onNotify}
+        />
+      )}
 
       {message.citations && message.citations.length > 0 && (
         <CitationCard
