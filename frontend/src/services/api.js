@@ -59,40 +59,49 @@ export async function streamAgentQuery(
     const decoder = new TextDecoder('utf-8');
     let buffer = '';
 
+    const processEventBlock = (eventStr) => {
+      if (!eventStr.trim()) return;
+      const lines = eventStr.split('\n');
+      let eventType = 'message';
+      let dataStr = '';
+
+      for (const line of lines) {
+        if (line.startsWith('event: ')) {
+          eventType = line.slice(7).trim();
+        } else if (line.startsWith('data: ')) {
+          dataStr = line.slice(6).trim();
+        }
+      }
+
+      if (dataStr) {
+        try {
+          const parsed = JSON.parse(dataStr);
+          if (eventType === 'metadata' && onMetadata) onMetadata(parsed);
+          if (eventType === 'chunk' && onChunk) onChunk(parsed.token);
+          if (eventType === 'citations' && onCitations) onCitations(parsed);
+          if (eventType === 'trace' && onTrace) onTrace(parsed.execution_trace);
+          if (eventType === 'done' && onDone) onDone(parsed);
+        } catch (e) {
+          console.warn('Could not parse SSE event payload', e);
+        }
+      }
+    };
+
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        if (buffer.trim()) {
+          processEventBlock(buffer.replace(/\r\n/g, '\n'));
+        }
+        break;
+      }
 
-      buffer += decoder.decode(value, { stream: true });
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
       const events = buffer.split('\n\n');
       buffer = events.pop();
 
       for (const eventStr of events) {
-        if (!eventStr.trim()) continue;
-        const lines = eventStr.split('\n');
-        let eventType = 'message';
-        let dataStr = '';
-
-        for (const line of lines) {
-          if (line.startsWith('event: ')) {
-            eventType = line.slice(7).trim();
-          } else if (line.startsWith('data: ')) {
-            dataStr = line.slice(6).trim();
-          }
-        }
-
-        if (dataStr) {
-          try {
-            const parsed = JSON.parse(dataStr);
-            if (eventType === 'metadata' && onMetadata) onMetadata(parsed);
-            if (eventType === 'chunk' && onChunk) onChunk(parsed.token);
-            if (eventType === 'citations' && onCitations) onCitations(parsed);
-            if (eventType === 'trace' && onTrace) onTrace(parsed.execution_trace);
-            if (eventType === 'done' && onDone) onDone(parsed);
-          } catch (e) {
-            console.warn('Could not parse SSE event payload', e);
-          }
-        }
+        processEventBlock(eventStr);
       }
     }
   } catch (error) {

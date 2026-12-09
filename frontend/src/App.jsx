@@ -140,44 +140,97 @@ export default function App() {
   const handleSelectThread = async (threadId) => {
     setCurrentThreadId(threadId);
     setErrorMessage(null);
+    const localThread = threads.find((t) => t.id === threadId);
+
     try {
       const res = await getThreadHistory(threadId);
       const historyList = res?.data?.history || res?.history;
-      if (res && res.success && Array.isArray(historyList)) {
-        const loadedMessages = historyList.map((turn, i) => {
+      if (res && res.success && Array.isArray(historyList) && historyList.length > 0) {
+        const loadedMessages = [];
+        historyList.forEach((turn, i) => {
           if (turn.role === 'user') {
-            return {
+            loadedMessages.push({
               id: `user_${i}`,
               role: 'user',
               content: turn.content || turn.query,
-              timestamp: turn.timestamp || new Date().toISOString(),
-            };
+              timestamp: turn.timestamp || turn.created_at || new Date().toISOString(),
+            });
+          } else if (turn.role === 'assistant') {
+            loadedMessages.push({
+              id: `agent_${i}`,
+              role: 'assistant',
+              content: turn.content || turn.response || turn.answer || '',
+              citations: turn.citations || [],
+              grounding_confidence: turn.grounding_confidence ?? turn.grounding_score,
+              routing_decision: turn.routing_decision || turn.route,
+              resolved_query: turn.resolved_query,
+              original_query: turn.original_query || turn.query,
+              execution_trace: turn.execution_trace,
+              latency_ms: turn.latency_ms,
+              timestamp: turn.timestamp || turn.created_at || new Date().toISOString(),
+            });
+          } else {
+            // Standard checkpoint format returned by MemoryManager: { query, answer, ... }
+            if (turn.query) {
+              loadedMessages.push({
+                id: `user_${i}`,
+                role: 'user',
+                content: turn.query,
+                timestamp: turn.created_at || new Date().toISOString(),
+              });
+            }
+            if (turn.answer || turn.response) {
+              loadedMessages.push({
+                id: `agent_${i}`,
+                role: 'assistant',
+                content: turn.answer || turn.response || '',
+                citations: turn.citations || [],
+                grounding_confidence: turn.grounding_score ?? turn.grounding_confidence,
+                routing_decision: turn.route || turn.routing_decision,
+                resolved_query: turn.resolved_query,
+                original_query: turn.query,
+                execution_trace: turn.execution_trace,
+                latency_ms: turn.latency_ms,
+                timestamp: turn.created_at || new Date().toISOString(),
+              });
+            }
           }
-          return {
-            id: `agent_${i}`,
-            role: 'assistant',
-            content: turn.content || turn.response,
-            citations: turn.citations || [],
-            grounding_confidence: turn.grounding_confidence,
-            routing_decision: turn.routing_decision,
-            resolved_query: turn.resolved_query,
-            original_query: turn.original_query,
-            execution_trace: turn.execution_trace,
-            latency_ms: turn.latency_ms,
-            timestamp: turn.timestamp || new Date().toISOString(),
-          };
         });
-        setMessages(loadedMessages);
+
+        setMessages(loadedMessages.length > 0 ? loadedMessages : (localThread?.messages || []));
       } else {
-        const localThread = threads.find((t) => t.id === threadId);
         setMessages(localThread?.messages || []);
       }
     } catch (err) {
       console.warn('Could not load remote thread history, checking local', err);
-      const localThread = threads.find((t) => t.id === threadId);
       setMessages(localThread?.messages || []);
     }
   };
+
+  const saveTurnToThreads = useCallback((threadId, queryText, messagesWithUser, finalAsst) => {
+    setThreads((prev) => {
+      const title = queryText.length > 40 ? `${queryText.substring(0, 40)}…` : queryText;
+      const updatedHistory = [...messagesWithUser, finalAsst];
+      const existing = prev.find((t) => t.id === threadId);
+      if (existing) {
+        return prev.map((t) =>
+          t.id === threadId
+            ? { ...t, turnsCount: updatedHistory.length, messages: updatedHistory }
+            : t
+        );
+      }
+      return [
+        {
+          id: threadId,
+          title,
+          turnsCount: updatedHistory.length,
+          messages: updatedHistory,
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ];
+    });
+  }, []);
 
   const handleDeleteThread = async (threadId) => {
     try {
@@ -287,41 +340,28 @@ export default function App() {
         },
       });
 
-      setThreads((prev) => {
-        const title = queryText.length > 40 ? `${queryText.substring(0, 40)}…` : queryText;
-        const finalAsst = {
-          id: asstId,
-          role: 'assistant',
-          content: accumulatedContent,
-          citations: currentCitations,
-          grounding_confidence: currentGroundingScore,
-          routing_decision: currentMetadata.route,
-          resolved_query: currentMetadata.resolved_query,
-          original_query: queryText,
-          execution_trace: currentTrace,
-          latency_ms: totalLatency,
-          timestamp: new Date().toISOString(),
-        };
-        const updatedHistory = [...messagesWithUser, finalAsst];
-        const existing = prev.find((t) => t.id === currentThreadId);
-        if (existing) {
-          return prev.map((t) =>
-            t.id === currentThreadId
-              ? { ...t, turnsCount: updatedHistory.length, messages: updatedHistory }
-              : t
-          );
-        }
-        return [
-          {
-            id: currentThreadId,
-            title,
-            turnsCount: updatedHistory.length,
-            messages: updatedHistory,
-            createdAt: new Date().toISOString(),
-          },
-          ...prev,
-        ];
-      });
+      if (!accumulatedContent.trim()) {
+        throw new Error('Stream completed with empty response');
+      }
+
+      const finalAsst = {
+        id: asstId,
+        role: 'assistant',
+        content: accumulatedContent,
+        citations: currentCitations,
+        grounding_confidence: currentGroundingScore,
+        routing_decision: currentMetadata.route,
+        resolved_query: currentMetadata.resolved_query,
+        original_query: queryText,
+        execution_trace: currentTrace,
+        latency_ms: totalLatency,
+        timestamp: new Date().toISOString(),
+        isStreaming: false,
+      };
+      setMessages((prev) =>
+        prev.map((msg) => (msg.id === asstId ? finalAsst : msg))
+      );
+      saveTurnToThreads(currentThreadId, queryText, messagesWithUser, finalAsst);
     } catch (err) {
       console.warn('Streaming notice, falling back to standard queryAgent', err);
       try {
@@ -342,6 +382,7 @@ export default function App() {
           isStreaming: false,
         };
         setMessages([...messagesWithUser, fallbackAsst]);
+        saveTurnToThreads(currentThreadId, queryText, messagesWithUser, fallbackAsst);
       } catch (innerErr) {
         const rawErr = innerErr.response?.data?.error;
         const errMsg =
