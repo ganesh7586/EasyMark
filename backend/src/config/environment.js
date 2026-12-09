@@ -3,6 +3,7 @@
  * Validates and exposes validated environment variables for the Express Gateway.
  */
 
+const crypto = require('crypto');
 const path = require('path');
 const dotenv = require('dotenv');
 
@@ -26,15 +27,33 @@ function normalizeServiceUrl(rawUrl) {
   return /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
 }
 
+const nodeEnv = process.env.NODE_ENV || 'development';
+const isProduction = nodeEnv === 'production';
+const internalApiKey = process.env.INTERNAL_API_KEY;
+
+function resolveSecret(envVarName, devSuffix) {
+  const value = (process.env[envVarName] || '').trim();
+  if (value) return value;
+  if (isProduction) {
+    throw new Error(`[FATAL CONFIG ERROR] Missing required production variable: ${envVarName}`);
+  }
+  return crypto.createHash('sha256').update(`${internalApiKey}:${devSuffix}`).digest('hex');
+}
+
 const config = Object.freeze({
   port: parseInt(process.env.PORT, 10) || 5000,
-  nodeEnv: process.env.NODE_ENV || 'development',
-  isProduction: process.env.NODE_ENV === 'production',
+  nodeEnv,
+  isProduction,
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   aiServiceUrl: normalizeServiceUrl(process.env.AI_SERVICE_URL),
-  internalApiKey: process.env.INTERNAL_API_KEY,
-  jwtSecret: process.env.JWT_SECRET || '',
+  internalApiKey,
+  mongodbUri: (process.env.MONGODB_URI || '').trim(),
+  mongodbDbName: (process.env.MONGODB_DB_NAME || 'company_intelligence').trim(),
+  jwtSecret: resolveSecret('JWT_SECRET', 'dev-jwt'),
+  integrationEncryptionKey: resolveSecret('INTEGRATION_ENCRYPTION_KEY', 'dev-enc'),
   requireAuth: process.env.REQUIRE_AUTH === 'true',
+  requireTenantContext: process.env.REQUIRE_TENANT_CONTEXT === 'true',
+  cookieSecure: process.env.COOKIE_SECURE === 'true' || isProduction,
   slackSigningSecret: process.env.SLACK_SIGNING_SECRET || '',
   teamsWebhookSecret: process.env.TEAMS_WEBHOOK_SECRET || '',
 });

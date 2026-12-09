@@ -5,7 +5,10 @@
 
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const cookieParser = require('cookie-parser');
 const config = require('./config/environment');
+const { connectDatabase, disconnectDatabase } = require('./config/database');
 const healthRoutes = require('./routes/healthRoutes');
 const authRoutes = require('./routes/authRoutes');
 const queryRoutes = require('./routes/queryRoutes');
@@ -18,12 +21,14 @@ const { notFoundHandler, globalErrorHandler } = require('./middleware/errorHandl
 const app = express();
 
 // Security & Parsing Middleware
+app.use(helmet({ contentSecurityPolicy: false }));
+app.use(cookieParser());
 app.use(
   cors({
     origin: config.clientOrigin,
     credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-internal-key'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-internal-key', 'X-CSRF-Token'],
   })
 );
 
@@ -78,6 +83,9 @@ app.use('/api/webhooks', webhookRoutes);
 app.use(notFoundHandler);
 app.use(globalErrorHandler);
 
+// Initialize shared database connection (non-blocking in offline dev mode)
+connectDatabase().catch(() => {});
+
 // Start HTTP Server
 const server = app.listen(config.port, () => {
   console.log(`========================================================`);
@@ -90,7 +98,8 @@ const server = app.listen(config.port, () => {
 // Graceful Shutdown Handlers
 function handleGracefulShutdown(signal) {
   console.log(`\nReceived ${signal}. Shutting down HTTP server gracefully...`);
-  server.close(() => {
+  server.close(async () => {
+    await disconnectDatabase().catch(() => {});
     console.log('HTTP server closed. Exiting process.');
     process.exit(0);
   });

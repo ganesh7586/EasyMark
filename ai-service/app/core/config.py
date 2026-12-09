@@ -3,6 +3,7 @@ Configuration settings for the AI Service using Pydantic Settings.
 """
 
 from functools import lru_cache
+import hashlib
 from pathlib import Path
 from typing import List, Optional, Union
 from pydantic import Field
@@ -25,6 +26,18 @@ class Settings(BaseSettings):
     INTERNAL_API_KEY: str = Field(
         ...,
         description="Shared secret key required in the x-internal-key header",
+    )
+    INTEGRATION_ENCRYPTION_KEY: Optional[str] = Field(
+        default=None,
+        description="Shared secret for AES-256-GCM integration credential encryption",
+    )
+    REQUIRE_TENANT_CONTEXT: bool = Field(
+        default=False,
+        description="Enforce signed X-EasyMark-Context headers on internal AI endpoints",
+    )
+    DEFAULT_ORG_ID: str = Field(
+        default="default_org",
+        description="Fallback organization identifier for single-tenant standalone tests",
     )
 
     # Allowed CORS origins
@@ -111,6 +124,15 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.ENVIRONMENT.lower() == "production"
+
+    @property
+    def effective_encryption_key(self) -> str:
+        """Resolve integration encryption key matching Express Gateway derivation."""
+        if self.INTEGRATION_ENCRYPTION_KEY and self.INTEGRATION_ENCRYPTION_KEY.strip():
+            return self.INTEGRATION_ENCRYPTION_KEY.strip()
+        if self.is_production:
+            raise ValueError("Missing INTEGRATION_ENCRYPTION_KEY in production environment.")
+        return hashlib.sha256(f"{self.INTERNAL_API_KEY}:dev-enc".encode("utf-8")).hexdigest()
 
     @property
     def cors_origins(self) -> List[str]:
