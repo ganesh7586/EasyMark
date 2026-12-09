@@ -3,6 +3,8 @@ LangGraph State Machine Engine for Company Intelligence AI.
 Defines graph nodes, conditional routing edges, and compiled workflow execution.
 """
 
+from datetime import datetime
+import json
 import re
 import time
 from typing import Any, Callable, Dict, Optional, Tuple
@@ -246,6 +248,69 @@ def static_rag_node(state: AgentState) -> AgentState:
     return state
 
 
+_GMAIL_STOP_WORDS = {
+    "a", "about", "all", "an", "and", "any", "are", "can", "check", "did", "do",
+    "does", "email", "emails", "find", "for", "from", "get", "gmail", "got", "have",
+    "how", "i", "if", "in", "inbox", "is", "last", "latest", "list", "look", "mail",
+    "mails", "me", "message", "messages", "my", "new", "of", "on", "or", "please",
+    "read", "recent", "search", "show", "tell", "the", "there", "today", "todays",
+    "tomorrow", "tommorow", "up", "was", "what", "whats", "what's", "whether", "which",
+    "with", "yesterday", "you",
+}
+
+
+def _extract_gmail_query(user_query: str) -> str:
+    """Convert natural email questions into clean Gmail search keywords or recent-inbox lookup."""
+    tokens = re.findall(r"[A-Za-z0-9._+-]+", user_query.strip())
+    keywords = [t for t in tokens if t.lower() not in _GMAIL_STOP_WORDS]
+    if not keywords:
+        return "in:inbox"
+    return " ".join(keywords)
+
+
+def _synthesize_mcp_answer(query: str, mcp_results: Any, rag_answer: str = "") -> Optional[str]:
+    """Use configured Groq LLM to turn raw MCP JSON records into a direct human answer."""
+    llm = get_rag_service().llm
+    if not llm.api_key or llm.api_key.strip().lower() in ("mock", "test", "none", ""):
+        return None
+
+    context_chunks = []
+    if rag_answer:
+        context_chunks.append(f"Policy Document Summary:\n{rag_answer}")
+
+    for res in mcp_results or []:
+        t_name = res.get("tool_name", "tool")
+        content = res.get("content", [])
+        text_body = content[0].get("text", "") if content else ""
+        context_chunks.append(f"[{t_name} output]\n{text_body[:3500]}")
+
+    combined_context = "\n\n".join(context_chunks)[:6500]
+    today_str = datetime.now().strftime("%A, %B %d, %Y")
+
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                f"You are EasyMark, a concise workplace assistant. Today is {today_str}.\n"
+                "Answer the user's question directly using ONLY the retrieved workspace records provided.\n"
+                "- Do not invent emails, tickets, dates, or policies not present in the records.\n"
+                "- For yes/no questions (e.g. whether tomorrow is a holiday), answer clearly first, then cite the exact email subject, sender, and date (or state clearly if no such email/notice was found in the retrieved messages).\n"
+                "- Format answers cleanly in short readable Markdown bullets or prose; avoid dumping raw JSON unless helpful."
+            ),
+        },
+        {
+            "role": "user",
+            "content": f"Question: {query}\n\nRetrieved Workspace Data:\n{combined_context}",
+        },
+    ]
+
+    try:
+        answer = (llm.generate_chat_completion(messages=messages, temperature=0.1, max_tokens=700) or "").strip()
+        return answer or None
+    except Exception:
+        return None
+
+
 def mcp_tools_node(state: AgentState) -> AgentState:
     """
     Node: Executes target Live MCP Tools across Jira, Notion, and Gmail.
@@ -287,8 +352,8 @@ def mcp_tools_node(state: AgentState) -> AgentState:
             sev = state.extracted_entities.get("severities", ["SEV-1"])[0]
             args = {"severity": sev}
         elif tool_name == "gmail_search_emails":
-            cleaned = re.sub(r"^(?:search|find|check|look up|get)\s+(?:my\s+|in\s+)?(?:gmail|emails?|inbox)\s*(?:for|about|matching|regarding)?\s*", "", state.query, flags=re.IGNORECASE).strip()
-            args = {"query": cleaned or state.query}
+            gmail_q = _extract_gmail_query(state.query)
+            args = {"query": gmail_q, "max_results": 8}
         elif tool_name == "gmail_check_pending_approvals":
             args = {}
         else:
@@ -296,6 +361,16 @@ def mcp_tools_node(state: AgentState) -> AgentState:
 
         tool_exec = aggregator.execute_tool_sync(tool_name, args)
         state.mcp_results.append(tool_exec)
+
+        # In live Gmail mode, also inspect recent inbox messages when keyword search ran
+        # so differently-worded notices (e.g. closure/off-day) are still checked accurately.
+        if tool_name == "gmail_search_emails" and args.get("query") != "in:inbox":
+            from app.mcp_server.tools.gmail_tool import get_gmail_client
+            if get_gmail_client().is_live:
+                recent_exec = aggregator.execute_tool_sync(
+                    "gmail_search_emails", {"query": "in:inbox", "max_results": 8}
+                )
+                state.mcp_results.append(recent_exec)
 
         # Record application sources
         app_name = f"MCP:{tool_exec.get('category', 'tool').upper()}"
@@ -366,18 +441,21 @@ def format_response_node(state: AgentState) -> AgentState:
         state.final_answer = state.rag_result.get("answer", "")
 
     elif state.route == "mcp_tools" and state.mcp_results:
-        # Format live tool results cleanly
-        formatted_blocks = []
-        for res in state.mcp_results:
-            t_name = res.get("tool_name", "tool")
-            content = res.get("content", [])
-            text_body = content[0].get("text", "") if content else ""
-            formatted_blocks.append(f"### Live Data from `{t_name}`:\n```json\n{text_body}\n```")
+        synthesized = _synthesize_mcp_answer(state.resolved_query or state.query, state.mcp_results)
+        if synthesized:
+            state.final_answer = synthesized
+        else:
+            formatted_blocks = []
+            for res in state.mcp_results:
+                t_name = res.get("tool_name", "tool")
+                content = res.get("content", [])
+                text_body = content[0].get("text", "") if content else ""
+                formatted_blocks.append(f"### Live Data from `{t_name}`:\n```json\n{text_body}\n```")
 
-        state.final_answer = (
-            "Here is the real-time operational data retrieved from our live workplace systems:\n\n"
-            + "\n\n".join(formatted_blocks)
-        )
+            state.final_answer = (
+                "Here is the real-time operational data retrieved from our live workplace systems:\n\n"
+                + "\n\n".join(formatted_blocks)
+            )
 
     elif state.route == "hybrid":
         rag_answer = state.rag_result.get("answer", "") if state.rag_result else ""

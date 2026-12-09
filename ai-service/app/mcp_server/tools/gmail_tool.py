@@ -8,6 +8,9 @@ Supports dual operational modes:
    directly correlating with Jira blockers (ALPHA-101, ALPHA-104) and SLA policies.
 """
 
+import base64
+import html
+import re
 from typing import Any, Dict, List, Optional
 import httpx
 
@@ -154,11 +157,12 @@ class GmailClient:
         Returns:
             Thread dictionary or error dict if not found.
         """
-        clean_id = thread_id.strip().upper()
+        raw_id = thread_id.strip()
 
         if self.is_live:
-            return self._live_get_thread(clean_id)
+            return self._live_get_thread(raw_id)
 
+        clean_id = raw_id.upper()
         for thread in PROJECT_ALPHA_GMAIL_THREADS:
             if thread["id"].upper() == clean_id:
                 return thread
@@ -320,37 +324,92 @@ class GmailClient:
         except Exception as exc:
             return {"error": "Gmail API Request Failed", "detail": str(exc)}
 
+    @staticmethod
+    def _clean_email_text(text: str) -> str:
+        """Decode HTML entities and strip zero-width/invisible padding characters."""
+        if not text:
+            return ""
+        unescaped = html.unescape(text)
+        no_zw = re.sub(r"[\u200b-\u200f\u202a-\u202e\ufeff\u034f\u00ad]+", " ", unescaped)
+        return re.sub(r"\s+", " ", no_zw).strip()
+
+    @classmethod
+    def _extract_plain_body(cls, payload: Dict[str, Any]) -> str:
+        """Extract decoded text/plain content recursively from a Gmail message payload."""
+        if not isinstance(payload, dict):
+            return ""
+
+        mime = (payload.get("mimeType") or "").lower()
+        body_data = (payload.get("body") or {}).get("data")
+        if mime == "text/plain" and body_data:
+            try:
+                raw_bytes = base64.urlsafe_b64decode(body_data + "==")
+                return cls._clean_email_text(raw_bytes.decode("utf-8", errors="replace"))
+            except Exception:
+                return ""
+
+        for part in payload.get("parts") or []:
+            extracted = cls._extract_plain_body(part)
+            if extracted:
+                return extracted
+
+        if body_data and "text" in mime:
+            try:
+                raw_bytes = base64.urlsafe_b64decode(body_data + "==")
+                stripped = re.sub(r"<[^>]+>", " ", raw_bytes.decode("utf-8", errors="replace"))
+                return cls._clean_email_text(stripped)
+            except Exception:
+                return ""
+        return ""
+
     def _live_search(self, query: str, max_results: int) -> List[Dict[str, Any]]:
         token = self._get_access_token()
         if not token:
             return []
+        clean_q = (query or "").strip()
+        if clean_q.lower() in ("", "recent", "latest", "inbox"):
+            gmail_query = "in:inbox"
+        elif clean_q.lower() in ("all", "all mail"):
+            gmail_query = ""
+        else:
+            gmail_query = clean_q
+        limit = min(max(int(max_results or 5), 1), 15)
+        list_params: Dict[str, Any] = {"maxResults": limit}
+        if gmail_query:
+            list_params["q"] = gmail_query
         try:
             with httpx.Client(timeout=15.0) as client:
                 resp = client.get(
                     "https://gmail.googleapis.com/gmail/v1/users/me/messages",
                     headers={"Authorization": f"Bearer {token}"},
-                    params={"q": query, "maxResults": max_results},
+                    params=list_params,
                 )
                 if resp.status_code != 200:
                     return []
                 results: List[Dict[str, Any]] = []
-                for item in resp.json().get("messages", [])[:max_results]:
+                for item in resp.json().get("messages", [])[:limit]:
                     msg_id = item.get("id")
                     m_resp = client.get(
                         f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{msg_id}",
                         headers={"Authorization": f"Bearer {token}"},
-                        params={"format": "metadata", "metadataHeaders": ["Subject", "From", "Date"]},
+                        params={"format": "full"},
                     )
                     if m_resp.status_code == 200:
                         m_data = m_resp.json()
-                        hdrs = {h["name"]: h["value"] for h in m_data.get("payload", {}).get("headers", [])}
-                        results.append({
+                        payload = m_data.get("payload", {})
+                        hdrs = {h["name"]: h["value"] for h in payload.get("headers", [])}
+                        snippet = self._clean_email_text(m_data.get("snippet", ""))
+                        body_text = self._extract_plain_body(payload)
+                        record: Dict[str, Any] = {
                             "id": m_data.get("threadId", msg_id),
-                            "subject": hdrs.get("Subject", "(No Subject)"),
+                            "subject": self._clean_email_text(hdrs.get("Subject", "(No Subject)")),
                             "sender": hdrs.get("From", "Unknown"),
                             "date": hdrs.get("Date", ""),
-                            "snippet": m_data.get("snippet", ""),
-                        })
+                            "snippet": snippet,
+                        }
+                        if body_text and body_text != snippet:
+                            record["body"] = body_text[:800]
+                        results.append(record)
                 return results
         except Exception:
             return []

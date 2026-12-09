@@ -53,7 +53,7 @@ class QuestionEvaluator:
         "jira", "backlog", "assignee", "assigned to", "status of",
         "notion", "spec", "specification", "meeting notes", "sync notes",
         "action item", "action items", "prd", "post-mortem draft",
-        "gmail", "email", "emails", "thread", "inbox", "customer escalation",
+        "gmail", "email", "emails", "mail", "mails", "thread", "inbox", "customer escalation",
         "customer thread", "approval", "approvals", "signoff", "sign-off"
     ]
 
@@ -190,7 +190,7 @@ class QuestionEvaluator:
             target_tools.append("gmail_get_customer_escalations")
         if "approval" in q_lower or "pending approval" in q_lower or "sign-off" in q_lower or "signoff" in q_lower:
             target_tools.append("gmail_check_pending_approvals")
-        if "email" in q_lower or "thread" in q_lower or "inbox" in q_lower:
+        if re.search(r"\b(?:gmail|emails?|mails?|inbox|thread)\b", q_lower):
             if not any(t.startswith("gmail") for t in target_tools):
                 target_tools.append("gmail_search_emails")
 
